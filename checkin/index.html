@@ -118,7 +118,7 @@
     position: fixed; inset: 0; background: rgba(6, 30, 36, .72); display: flex; align-items: center; justify-content: center;
     padding: 16px; z-index: 20; animation: fade .15s ease-out;
   }
-  .dialog { background: #fff; border-radius: 20px; padding: 26px 24px; max-width: 480px; width: 100%; text-align: center; box-shadow: 0 24px 64px rgba(0,0,0,.35); }
+  .dialog { background: #fff; border-radius: 20px; padding: 26px 24px; max-width: 480px; width: 100%; text-align: center; box-shadow: 0 24px 64px rgba(0,0,0,.35); max-height: calc(100dvh - 32px); overflow-y: auto; }
   .dialog .q { font-size: 15px; color: var(--muted); font-weight: 600; }
   .dialog .big-name { font-size: clamp(21px, 3vw, 27px); font-weight: 800; letter-spacing: -0.01em; line-height: 1.2; margin-top: 6px; text-transform: uppercase; overflow-wrap: anywhere; }
   .dialog .meta { color: var(--muted); margin-top: 4px; font-size: 14px; }
@@ -132,7 +132,34 @@
   .welcome { font-size: clamp(23px, 3.4vw, 30px); font-weight: 800; letter-spacing: -0.01em; line-height: 1.15; overflow-wrap: anywhere; }
   .welcome-sub { margin-top: 8px; font-size: 16px; color: var(--muted); }
   .raffle-badge { display: inline-block; margin-top: 12px; background: #fff5d6; color: #8a5a00; border-radius: 999px; padding: 5px 14px; font-weight: 700; font-size: 14px; }
-  .countdown { margin-top: 14px; font-size: 13px; color: var(--muted); }
+  /* Confirmation card the guest shows to the marshals */
+  .pass {
+    margin-top: 16px; border: 2px dashed #9fd9b4; background: var(--ok-soft); border-radius: 16px;
+    padding: 14px 16px; text-align: center;
+  }
+  .pass-label { font-size: 12px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: var(--ok); }
+  .pass-name { margin-top: 6px; font-size: 20px; font-weight: 800; line-height: 1.2; text-transform: uppercase; overflow-wrap: anywhere; }
+  .pass-meta { margin-top: 2px; font-size: 14px; font-weight: 700; color: var(--muted); }
+  .pass-time { margin-top: 8px; font-size: 14px; font-weight: 600; }
+  .pass-event { margin-top: 2px; font-size: 13px; color: var(--muted); }
+  .marshal-note {
+    margin-top: 14px; background: #fff5d6; color: #6b4600; border-radius: 12px; padding: 10px 14px;
+    font-weight: 700; font-size: 15px; line-height: 1.35;
+  }
+  .pass-list { display: grid; gap: 8px; margin-top: 14px; text-align: left; }
+  .pass-list button {
+    display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%;
+    border: 1px solid #bfe3cb; background: var(--ok-soft); border-radius: 12px; padding: 11px 14px; cursor: pointer;
+    font: inherit; font-weight: 800; text-transform: uppercase; color: inherit; text-align: left;
+  }
+  .pass-list button span { font-size: 13px; font-weight: 700; color: var(--ok); text-transform: none; white-space: nowrap; }
+  .my-pass {
+    display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; margin-top: 16px;
+    border: 0; border-radius: 14px; padding: 13px 16px; cursor: pointer;
+    background: #fff5d6; color: #6b4600; font: inherit; font-weight: 800; font-size: 16px;
+    box-shadow: 0 6px 20px rgba(0,0,0,.18);
+  }
+  .my-pass:hover { filter: brightness(1.03); }
   @keyframes pop { 0% { transform: scale(.6); } 60% { transform: scale(1.08); } 100% { transform: scale(1); } }
   @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
 
@@ -184,6 +211,9 @@
       <h1 id="event-name">Event Check-in</h1>
     </div>
   </header>
+
+  <!-- Shown once someone has checked in or registered on this phone -->
+  <button class="my-pass" id="my-pass" hidden>🎟️ <span id="my-pass-text">Show my check-in confirmation</span></button>
 
   <!-- ===== Find my RSVP ===== -->
   <main class="panel" id="view-search">
@@ -366,13 +396,6 @@
     clearTimeout(closeTimer); clearInterval(countTimer);
     $('overlay').hidden = true;
   }
-  function autoClose(seconds, then) {
-    let left = seconds;
-    const el = $('dialog').querySelector('.countdown');
-    const tick = () => { if (el) el.textContent = `This screen closes in ${left}s`; };
-    tick();
-    countTimer = setInterval(() => { left--; tick(); if (left <= 0) { closeDialog(); then(); } }, 1000);
-  }
   $('overlay').addEventListener('click', (ev) => { if (ev.target === $('overlay') && $('dialog').dataset.kind === 'confirm') closeDialog(); });
   document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && !$('overlay').hidden) closeDialog(); });
 
@@ -396,7 +419,7 @@
         p.checkedInAt = r.checkin.at;
         showWelcome(p.nickname || p.first || p.full, r.already
           ? `You were already checked in at ${time(r.checkin.at)}.`
-          : 'You’re checked in. Enjoy the event!', !r.already);
+          : 'You’re checked in. Enjoy the event!', !r.already, makePass(r.checkin, p));
         refresh();
       } catch (e) {
         showProblem(e.message);
@@ -404,18 +427,98 @@
     };
   }
 
-  function showWelcome(name, line, raffle) {
+  // ---------- Confirmation ("pass") ----------
+  // Saved on this phone so the guest can open it again later and show it to the marshals.
+  const PASS_KEY = 'ccf-checkin-passes';
+  const PASS_HOURS = 24; // older confirmations are forgotten
+  const MARSHAL_NOTE = 'Please show this confirmation to our marshals at the entrance.';
+  const when = (t) => new Date(t).toLocaleString('en-PH', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+
+  function makePass(c, rsvp) {
+    const mi = String(c.mi || '').replace(/\./g, '').trim();
+    const full = rsvp && rsvp.full ? rsvp.full : `${c.last}, ${c.first}${mi ? ' ' + mi[0] + '.' : ''}`;
+    return {
+      id: c.id || full, full: String(full).toUpperCase(), ministry: c.ministry || (rsvp && rsvp.ministry) || '',
+      at: c.at || Date.now(), walkin: c.type === 'walkin', event: state.eventName || '',
+    };
+  }
+  // On a shared lobby kiosk, open the page as .../checkin/?kiosk so confirmations are NOT kept
+  // (otherwise the next guest could open the previous guests' confirmations).
+  const KIOSK = new URLSearchParams(location.search).has('kiosk');
+  function loadPasses() {
+    if (KIOSK) return [];
+    try {
+      const list = JSON.parse(localStorage.getItem(PASS_KEY) || '[]');
+      return Array.isArray(list) ? list.filter((p) => p && Date.now() - p.at < PASS_HOURS * 3600_000) : [];
+    } catch (e) { return []; }
+  }
+  function savePass(pass) {
+    if (KIOSK) return;
+    const list = loadPasses().filter((p) => p.id !== pass.id && p.full !== pass.full);
+    list.push(pass);
+    try { localStorage.setItem(PASS_KEY, JSON.stringify(list)); } catch (e) { /* private mode: still shown now */ }
+    renderPassButton();
+  }
+  function renderPassButton() {
+    const n = loadPasses().length;
+    $('my-pass').hidden = !n;
+    $('my-pass-text').textContent = n > 1 ? `Show my check-in confirmations (${n})` : 'Show my check-in confirmation';
+  }
+  function passCard(p) {
+    return `<div class="pass">
+        <div class="pass-label">${p.walkin ? 'Registration confirmed' : 'Check-in confirmed'}</div>
+        <div class="pass-name">${esc(p.full)}</div>
+        ${p.ministry ? `<div class="pass-meta">${esc(p.ministry)}</div>` : ''}
+        <div class="pass-time">${p.walkin ? 'Registered (walk-in)' : 'Checked in'} · ${esc(when(p.at))}</div>
+        ${p.event ? `<div class="pass-event">${esc(p.event)}</div>` : ''}
+      </div>
+      <div class="marshal-note">📣 ${MARSHAL_NOTE}</div>`;
+  }
+
+  // Right after checking in / registering. Stays open until they tap Done.
+  function showWelcome(name, line, raffle, pass) {
+    if (pass) savePass(pass);
     $('dialog').dataset.kind = 'welcome';
     openDialog(`
       <div class="tick">${TICK}</div>
       <div class="welcome">Welcome, ${esc(String(name).toUpperCase())}!</div>
       <p class="welcome-sub">${esc(line)}</p>
       ${raffle ? '<div class="raffle-badge">🎁 Your name is now in the raffle</div>' : ''}
-      <div class="actions"><button class="btn big" id="done" data-focus>Done</button></div>
-      <p class="countdown"></p>`);
+      ${pass ? passCard(pass) : ''}
+      <div class="actions"><button class="btn big" id="done" data-focus>Done</button></div>`);
     $('done').onclick = () => { closeDialog(); resetAll(); };
-    autoClose(6, resetAll);
   }
+
+  // Opened from the "Show my check-in confirmation" button
+  function showMyPasses() {
+    const list = loadPasses().sort((a, b) => b.at - a.at);
+    renderPassButton();
+    if (!list.length) return;
+    if (list.length === 1) return showSavedPass(list[0], false);
+    $('dialog').dataset.kind = 'confirm';
+    openDialog(`
+      <div class="welcome" style="font-size:22px">Your check-in confirmations</div>
+      <p class="welcome-sub">Tap a name to show its confirmation.</p>
+      <div class="pass-list">${list.map((p, i) => `<button data-p="${i}">${esc(p.full)}<span>${p.walkin ? 'Registered' : 'Checked in'} ${esc(time(p.at))}</span></button>`).join('')}</div>
+      <div class="actions"><button class="btn ghost big" id="close-list">Close</button></div>`);
+    $('dialog').querySelectorAll('[data-p]').forEach((b) => { b.onclick = () => showSavedPass(list[Number(b.dataset.p)], true); });
+    $('close-list').onclick = closeDialog;
+  }
+  function showSavedPass(p, fromList) {
+    $('dialog').dataset.kind = 'welcome';
+    openDialog(`
+      <div class="tick">${TICK}</div>
+      <div class="welcome" style="font-size:22px">${p.walkin ? 'You’re registered' : 'You’re checked in'}</div>
+      ${passCard(p)}
+      <div class="actions">
+        <button class="btn big" id="pass-close" data-focus>Close</button>
+        ${fromList ? '<button class="btn ghost big" id="pass-back">Other names</button>' : ''}
+      </div>`);
+    $('pass-close').onclick = closeDialog;
+    if (fromList) $('pass-back').onclick = showMyPasses;
+  }
+  $('my-pass').addEventListener('click', showMyPasses);
+  renderPassButton();
 
   function showProblem(msg) {
     $('dialog').dataset.kind = 'confirm';
@@ -492,7 +595,7 @@
     btn.disabled = true; btn.textContent = 'Registering…';
     try {
       const r = await api('walkin', person);
-      showWelcome(r.checkin.first, 'You’re registered. Enjoy the event!', true);
+      showWelcome(r.checkin.first, 'You’re registered. Enjoy the event!', true, makePass(r.checkin));
       refresh();
     } catch (e) {
       $('w-error').textContent = e.message; $('w-error').hidden = false;
