@@ -520,9 +520,7 @@
       <span class="spacer"></span>
       <button class="btn ghost small" id="copy-winners">Copy list</button>
       <button class="btn ghost small" id="export-winners">Download CSV</button>
-      <button class="btn danger small" id="clear-winners">Clear winners</button>
     </div>
-    <p class="hint" style="margin-top:6px">“Undo” puts the name back in the draw and frees up the prize slot.</p>
     <div id="winner-table"></div>
   </div>
 </section>
@@ -552,7 +550,6 @@
       <button class="btn ghost" id="backup">Download backup</button>
       <label class="btn ghost" style="cursor:pointer">Restore backup<input type="file" id="restore" accept=".json" hidden /></label>
       <button class="btn ghost" id="sample">Load sample data (for testing)</button>
-      <button class="btn danger" id="reset-all">Start over (erase everything)</button>
       <button class="btn ghost" id="lock-btn" hidden title="Ask for the staff PIN again before anyone can see the raffle on this computer">Lock raffle</button>
     </div>
   </div>
@@ -775,7 +772,7 @@
   // Who can still win a prize:
   //  - regular prize: everyone who has NOT won anything yet
   //  - grand prize: everyone, even past winners (except whoever already won this grand prize)
-  //  - people marked absent are left out of every draw (use Undo in Winners to put them back)
+  //  - people marked absent are left out of every draw
   function pool(prize) {
     const out = new Set();
     for (const w of S.winners) {
@@ -937,12 +934,11 @@
     const order = new Map(S.prizes.map((p, i) => [p.id, i]));
     const list = [...S.winners].sort((a, b) => (order.get(a.prizeId) ?? 999) - (order.get(b.prizeId) ?? 999) || a.at - b.at);
     $('winner-table').innerHTML = `<div class="table-wrap"><table>
-      <thead><tr><th>Prize</th><th>Winner</th><th>Time</th><th></th></tr></thead>
+      <thead><tr><th>Prize</th><th>Winner</th><th>Time</th></tr></thead>
       <tbody>${list.map(w => `<tr style="${w.absent ? 'opacity:.55' : ''}">
         <td class="m-full">${winnerPrizeCell(w)}</td>
         <td class="m-full">${w.absent ? '<s>' : ''}${esc(displayLine(w.name, w.ministry))}${w.absent ? '</s> <span class="pill warm">Absent</span>' : ''}</td>
         <td class="m-muted">${new Date(w.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</td>
-        <td class="actions"><button class="btn ghost small" data-wundo="${w.id}">Undo</button></td>
       </tr>`).join('')}</tbody></table></div>`;
   }
 
@@ -1388,14 +1384,7 @@
   });
 
   // ---------- Winners events ----------
-  $('winner-table').addEventListener('click', (ev) => {
-    const b = ev.target.closest('[data-wundo]'); if (!b) return;
-    const w = S.winners.find(w => w.id === b.dataset.wundo);
-    if (!w || !confirm(`Undo "${w.name}" for ${winnerPrizeTitle(w)}? They go back into the draw.`)) return;
-    S.winners = S.winners.filter(x => x !== w);
-    if (lastWinner && lastWinner.id === w.id) lastWinner = null;
-    save(); renderAll();
-  });
+  // (No Undo here on purpose: winners can't be edited from this list.)
   function winnerRows() {
     const order = new Map(S.prizes.map((p, i) => [p.id, i]));
     return S.winners.filter(w => !w.absent)
@@ -1427,11 +1416,6 @@
     }
     download('raffle-winners.csv', '﻿' + rows.map(r => r.map(csvCell).join(',')).join('\r\n'), 'text/csv');
   });
-  $('clear-winners').addEventListener('click', () => {
-    if (!S.winners.length || !confirm('Clear all winners? Everyone goes back into the draw.')) return;
-    S.winners = []; lastWinner = null;
-    save(); renderAll();
-  });
 
   // ---------- Settings events ----------
   $('s-title').addEventListener('input', (ev) => { S.title = ev.target.value; save(); });
@@ -1449,13 +1433,6 @@
       save(); renderAll(); toast('Backup restored');
     } catch (e) { toast('That file is not a raffle backup'); }
     ev.target.value = '';
-  });
-  $('reset-all').addEventListener('click', () => {
-    if (!confirm(CLOUD_READY
-      ? 'Erase all prizes, names and winners on EVERY device that uses this raffle? This cannot be undone.'
-      : 'Erase all prizes, names and winners on this computer? This cannot be undone.')) return;
-    S = defaults(); lastWinner = null; stopConfetti();
-    save(); renderAll(); toast('Everything erased');
   });
   $('sample').addEventListener('click', () => {
     if ((S.entrants.length || S.prizes.length) && !confirm('Add sample prizes and made-up names to what you already have?')) return;
