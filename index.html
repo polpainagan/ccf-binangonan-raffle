@@ -98,6 +98,8 @@
   .check { display: inline-flex; gap: 8px; align-items: center; font-weight: 700; white-space: nowrap; cursor: pointer; font-size: 14px; }
   .check input { width: 17px; height: 17px; accent-color: var(--accent); flex: none; }
   .pill.grand { background: #fff5d6; color: #8a5a00; }
+  select.rank-select { width: auto; min-width: 170px; }
+  select.is-grand { background: #fff5d6; color: #8a5a00; font-weight: 700; border-color: #f0d68a; }
   .toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 12px; }
   .spacer { flex: 1; }
 
@@ -333,7 +335,8 @@
   <div class="card stack">
     <div>
       <h2>Add a prize</h2>
-      <p class="hint">Prizes are drawn in the order listed. Use the arrows to change the order — usually smaller prizes first, grand prize last.</p>
+      <p class="hint">Prizes are drawn in the order listed. Use the arrows to change the order — usually smaller prizes first.</p>
+      <p class="hint">To make a grand prize, pick its rank in the <b>Grand prize?</b> dropdown (1st, 2nd, 3rd…). You can change it anytime and the others move to make room. Grand prizes are drawn last, ending with the <b>1st Grand Prize</b>.</p>
       <p class="hint">A person who already won is left out of the next draws. <b>Grand prize</b> is the exception: everyone can win it, even people who already won something.</p>
     </div>
     <form class="row" id="prize-form">
@@ -345,9 +348,10 @@
         <label for="p-qty">How many winners</label>
         <input type="number" id="p-qty" min="1" value="1" required />
       </div>
-      <label class="check" style="align-self:center">
-        <input type="checkbox" id="p-grand" /> Grand prize
-      </label>
+      <div class="field" style="flex: 0 1 200px">
+        <label for="p-grand">Grand prize?</label>
+        <select id="p-grand"></select>
+      </div>
       <button class="btn" type="submit">Add prize</button>
     </form>
   </div>
@@ -517,6 +521,49 @@
     S.entrants.forEach(e => { e.last = up(e.last); e.first = up(e.first); e.mi = up(e.mi); e.ministry = up(e.ministry); });
     S.prizes.forEach(p => { p.name = up(p.name); });
     S.winners.forEach(w => { w.prizeName = up(w.prizeName); w.name = up(w.name); w.ministry = up(w.ministry); });
+    orderPrizes();
+  }
+
+  // Grand prizes are always drawn last. Among them, the very last one is the 1st Grand Prize,
+  // the one before it the 2nd Grand Prize, and so on.
+  function orderPrizes() {
+    const sorted = [...S.prizes.filter(p => !p.grand), ...S.prizes.filter(p => p.grand)];
+    if (sorted.some((p, i) => p !== S.prizes[i])) S.prizes = sorted;
+  }
+  // Rank of a grand prize: 1 = 1st Grand Prize (drawn last). 0 = regular prize.
+  function grandRank(p) {
+    if (!p || !p.grand) return 0;
+    const grands = S.prizes.filter(x => x.grand);
+    return grands.length - grands.indexOf(p);
+  }
+  // Make a prize regular (rank 0) or the Nth grand prize; the other grand prizes shift to make room.
+  // Works for a new prize too (one not in the list yet).
+  function setGrandRank(p, rank) {
+    const rest = S.prizes.filter(x => x !== p);
+    const regular = rest.filter(x => !x.grand), grands = rest.filter(x => x.grand);
+    if (!rank) { p.grand = false; regular.push(p); }
+    else { p.grand = true; grands.splice(Math.max(0, grands.length - rank + 1), 0, p); }
+    S.prizes = [...regular, ...grands];
+  }
+  // Dropdown choices: Regular prize, 1st Grand Prize … up to `max`
+  function rankOptions(selected, max) {
+    let h = `<option value="0"${selected ? '' : ' selected'}>Regular prize</option>`;
+    for (let r = 1; r <= max; r++) h += `<option value="${r}"${r === selected ? ' selected' : ''}>${ordinal(r).toLowerCase()} Grand Prize</option>`;
+    return h;
+  }
+  function ordinal(n) {
+    const suf = n % 100 >= 11 && n % 100 <= 13 ? 'TH' : ({ 1: 'ST', 2: 'ND', 3: 'RD' }[n % 10] || 'TH');
+    return n + suf;
+  }
+  function grandLabel(p) {
+    if (!p || !p.grand) return '';
+    return `${ordinal(grandRank(p))} GRAND PRIZE`;
+  }
+  // Full prize title for lists: "1ST GRAND PRIZE: SMART TV" or just "1 SACK OF RICE"
+  function prizeTitle(p) { return p.grand ? `${grandLabel(p)}: ${p.name}` : p.name; }
+  function winnerPrizeTitle(w) {
+    const p = S.prizes.find(x => x.id === w.prizeId);
+    return p ? prizeTitle(p) : w.prizeName;
   }
   upperAll();
 
@@ -680,7 +727,7 @@
     const p = currentPrize();
     const left = p ? prizeLeft(p) : 0;
     const poolN = pool(p).length;
-    $('kicker').textContent = p && p.grand ? 'Grand prize · everyone can win' : 'Now drawing';
+    $('kicker').textContent = p && p.grand ? `${grandLabel(p)} · everyone can win` : 'Now drawing';
     $('prize-name').textContent = p ? p.name : 'No prizes yet';
     $('prize-left').textContent = p
       ? (left > 0 ? `${p.qty - left + 1} of ${p.qty}` : `All ${p.qty} drawn ✓`)
@@ -723,6 +770,11 @@
   }
 
   function renderPrizes() {
+    const grandCount = S.prizes.filter(p => p.grand).length;
+    // "Add a prize" dropdown: keep the current pick if it still exists
+    const addSel = $('p-grand'), keep = Math.min(+addSel.value || 0, grandCount + 1);
+    addSel.innerHTML = rankOptions(keep, grandCount + 1);
+    addSel.classList.toggle('is-grand', keep > 0);
     if (!S.prizes.length) { $('prize-table').innerHTML = '<div class="empty">No prizes yet. Add the first one above.</div>'; return; }
     $('prize-table').innerHTML = `<div class="table-wrap"><table>
       <thead><tr><th class="num">#</th><th>Prize</th><th class="num">Winners</th><th>Grand prize</th><th>Status</th><th></th></tr></thead>
@@ -735,11 +787,11 @@
           <td class="num m-hide">${i + 1}</td>
           <td class="m-full"><input type="text" value="${esc(p.name)}" data-pname="${p.id}" aria-label="Prize name" /></td>
           <td class="num" data-label="Winners"><input type="number" min="${Math.max(1, done)}" value="${p.qty}" data-pqty="${p.id}" style="width:80px" aria-label="Number of winners" /></td>
-          <td><label class="check"><input type="checkbox" data-pgrand="${p.id}" ${p.grand ? 'checked' : ''} aria-label="Grand prize" /><span class="m-only">Grand prize</span>${p.grand ? '<span class="pill grand">Everyone can win</span>' : ''}</label></td>
+          <td data-label="Grand prize?"><select data-prank="${p.id}" class="rank-select${p.grand ? ' is-grand' : ''}" aria-label="Grand prize rank">${rankOptions(grandRank(p), grandCount + (p.grand ? 0 : 1))}</select></td>
           <td>${status}</td>
           <td class="actions">
-            <button class="btn ghost small" data-pup="${p.id}" ${i === 0 ? 'disabled' : ''} title="Move up">↑</button>
-            <button class="btn ghost small" data-pdown="${p.id}" ${i === S.prizes.length - 1 ? 'disabled' : ''} title="Move down">↓</button>
+            <button class="btn ghost small" data-pup="${p.id}" ${i === 0 || (p.grand && !S.prizes[i - 1].grand) ? 'disabled' : ''} title="Move up">↑</button>
+            <button class="btn ghost small" data-pdown="${p.id}" ${i === S.prizes.length - 1 || (!p.grand && S.prizes[i + 1].grand) ? 'disabled' : ''} title="Move down">↓</button>
             <button class="btn danger small" data-pdel="${p.id}">Remove</button>
           </td></tr>`;
       }).join('')}</tbody></table></div>`;
@@ -770,7 +822,7 @@
     $('winner-table').innerHTML = `<div class="table-wrap"><table>
       <thead><tr><th>Prize</th><th>Winner</th><th>Time</th><th></th></tr></thead>
       <tbody>${list.map(w => `<tr style="${w.absent ? 'opacity:.55' : ''}">
-        <td class="m-full"><b>${esc(w.prizeName)}</b></td>
+        <td class="m-full"><b>${esc(winnerPrizeTitle(w))}</b></td>
         <td class="m-full">${w.absent ? '<s>' : ''}${esc(displayLine(w.name, w.ministry))}${w.absent ? '</s> <span class="pill warm">Absent</span>' : ''}</td>
         <td class="m-muted">${new Date(w.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</td>
         <td class="actions"><button class="btn ghost small" data-wundo="${w.id}">Undo</button></td>
@@ -934,11 +986,12 @@
     const name = cap($('p-name').value);
     const qty = Math.max(1, parseInt($('p-qty').value, 10) || 1);
     if (!name) return;
-    S.prizes.push({ id: uid(), name, qty, grand: $('p-grand').checked });
+    setGrandRank({ id: uid(), name, qty, grand: false }, +$('p-grand').value || 0);
     save();
-    $('p-name').value = ''; $('p-qty').value = 1; $('p-grand').checked = false; $('p-name').focus();
+    $('p-name').value = ''; $('p-qty').value = 1; $('p-grand').value = '0'; $('p-name').focus();
     renderAll();
   });
+  $('p-grand').addEventListener('change', (ev) => ev.target.classList.toggle('is-grand', +ev.target.value > 0));
   $('prize-table').addEventListener('change', (ev) => {
     const t = ev.target;
     if (t.dataset.pname) {
@@ -951,9 +1004,9 @@
       const done = p.qty - prizeLeft(p);
       if (p) p.qty = Math.max(1, done, parseInt(t.value, 10) || 1);
     }
-    if (t.dataset.pgrand) {
-      const p = S.prizes.find(p => p.id === t.dataset.pgrand);
-      if (p) p.grand = t.checked;
+    if (t.dataset.prank) {
+      const p = S.prizes.find(p => p.id === t.dataset.prank);
+      if (p) setGrandRank(p, +t.value || 0);
     }
     save(); renderAll();
   });
@@ -962,8 +1015,10 @@
     const id = b.dataset.pup || b.dataset.pdown || b.dataset.pdel;
     const i = S.prizes.findIndex(p => p.id === id);
     if (i < 0) return;
-    if (b.dataset.pup && i > 0) [S.prizes[i - 1], S.prizes[i]] = [S.prizes[i], S.prizes[i - 1]];
-    if (b.dataset.pdown && i < S.prizes.length - 1) [S.prizes[i + 1], S.prizes[i]] = [S.prizes[i], S.prizes[i + 1]];
+    // Arrows move a prize within its own group: regular prizes stay above, grand prizes stay at the end
+    const sameGroup = (j) => j >= 0 && j < S.prizes.length && !!S.prizes[j].grand === !!S.prizes[i].grand;
+    if (b.dataset.pup && sameGroup(i - 1)) [S.prizes[i - 1], S.prizes[i]] = [S.prizes[i], S.prizes[i - 1]];
+    if (b.dataset.pdown && sameGroup(i + 1)) [S.prizes[i + 1], S.prizes[i]] = [S.prizes[i], S.prizes[i + 1]];
     if (b.dataset.pdel) {
       const n = S.winners.filter(w => w.prizeId === id).length;
       if (n && !confirm(`"${S.prizes[i].name}" already has ${n} winner(s). Remove the prize and its winners?`)) return;
@@ -1020,7 +1075,7 @@
   $('winner-table').addEventListener('click', (ev) => {
     const b = ev.target.closest('[data-wundo]'); if (!b) return;
     const w = S.winners.find(w => w.id === b.dataset.wundo);
-    if (!w || !confirm(`Undo "${w.name}" for ${w.prizeName}? They go back into the draw.`)) return;
+    if (!w || !confirm(`Undo "${w.name}" for ${winnerPrizeTitle(w)}? They go back into the draw.`)) return;
     S.winners = S.winners.filter(x => x !== w);
     if (lastWinner && lastWinner.id === w.id) lastWinner = null;
     save(); renderAll();
@@ -1034,7 +1089,7 @@
     const groups = [];
     for (const w of winnerRows()) {
       let g = groups.find(g => g.id === w.prizeId);
-      if (!g) groups.push(g = { id: w.prizeId, name: w.prizeName, lines: [] });
+      if (!g) groups.push(g = { id: w.prizeId, name: winnerPrizeTitle(w), lines: [] });
       g.lines.push(displayLine(w.name, w.ministry));
     }
     const text = groups.map(g => `${g.name}\n${g.lines.join('\n')}`).join('\n\n');
@@ -1052,7 +1107,7 @@
     const rows = [['Prize', 'Last name', 'First name', 'M.I.', 'Ministry', 'Time']];
     for (const w of winnerRows()) {
       const e = S.entrants.find(e => e.id === w.entrantId) || parseNamePart(w.name);
-      rows.push([w.prizeName, e.last, e.first, e.mi, w.ministry, new Date(w.at).toLocaleString()]);
+      rows.push([winnerPrizeTitle(w), e.last, e.first, e.mi, w.ministry, new Date(w.at).toLocaleString()]);
     }
     download('raffle-winners.csv', '﻿' + rows.map(r => r.map(csvCell).join(',')).join('\r\n'), 'text/csv');
   });
@@ -1100,6 +1155,8 @@
       { id: uid(), name: '1 sack of rice', qty: 3 },
       { id: uid(), name: 'Grocery package', qty: 5 },
       { id: uid(), name: 'Electric fan', qty: 2 },
+      { id: uid(), name: 'Rice cooker', qty: 1, grand: true },
+      { id: uid(), name: 'Refrigerator', qty: 1, grand: true },
       { id: uid(), name: 'Smart TV', qty: 1, grand: true },
     );
     const r = addEntrants(list);
