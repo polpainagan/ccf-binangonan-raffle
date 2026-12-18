@@ -100,6 +100,18 @@
   .pill.grand { background: #fff5d6; color: #8a5a00; }
   select.rank-select { width: auto; min-width: 170px; }
   select.is-grand { background: #fff5d6; color: #8a5a00; font-weight: 700; border-color: #f0d68a; }
+  tr.group-row td {
+    padding: 14px 10px 6px; border-bottom: 2px solid var(--line); font-size: 13px; font-weight: 800;
+    letter-spacing: .08em; text-transform: uppercase; color: var(--muted);
+  }
+  tr.group-row td .n {
+    display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; margin-right: 8px;
+    background: var(--line); color: var(--ink); font-size: 11px; letter-spacing: 0;
+  }
+  tr.group-row.g1 td .n { background: var(--accent-soft); color: var(--accent-ink); }
+  tr.group-row.g2 td .n { background: #fff5d6; color: #8a5a00; }
+  tr.group-row td .when { margin-left: 6px; font-weight: 600; letter-spacing: 0; text-transform: none; }
+  select.is-major { background: var(--accent-soft); color: var(--accent-ink); font-weight: 700; border-color: #a9dce3; }
   .toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 12px; }
   .spacer { flex: 1; }
 
@@ -108,6 +120,15 @@
   th { font-size: 12px; color: var(--muted); font-weight: 700; }
   td.num, th.num { text-align: right; width: 1%; white-space: nowrap; }
   td.actions { text-align: right; white-space: nowrap; width: 1%; }
+  td.drag { white-space: nowrap; width: 1%; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .drag-handle {
+    border: 0; background: transparent; color: var(--muted); font-size: 20px; line-height: 1; padding: 6px 7px; margin-right: 4px;
+    border-radius: 8px; cursor: grab; touch-action: none; user-select: none; vertical-align: middle;
+  }
+  .drag-handle:hover, .drag-handle:focus-visible { background: var(--line); color: var(--ink); }
+  tr.dragging { position: relative; z-index: 5; background: #fff; box-shadow: 0 10px 28px rgba(16,40,60,.22); }
+  tr.dragging .drag-handle { cursor: grabbing; background: var(--accent-soft); color: var(--accent-ink); }
+  body.prize-dragging, body.prize-dragging * { user-select: none; cursor: grabbing !important; }
   .table-wrap { overflow-x: auto; margin-top: 12px; max-height: 520px; overflow-y: auto; }
   .pill { display: inline-block; padding: 2px 9px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-ink); font-size: 12px; font-weight: 700; }
   .pill.warm { background: var(--warm-soft); color: var(--warm); }
@@ -138,10 +159,37 @@
   }
   .icon-btn:hover { background: rgba(255,255,255,.2); }
 
-  .prize-picker { display: flex; align-items: center; gap: 12px; margin-top: 3vh; }
+  .sequence { display: flex; align-items: center; justify-content: center; gap: 6px; flex-wrap: wrap; margin-top: 2.4vh; }
+  .sequence .step {
+    display: inline-flex; align-items: center; gap: 6px; border: 1px solid rgba(255,255,255,.22); background: rgba(255,255,255,.06);
+    color: rgba(255,255,255,.75); border-radius: 999px; padding: 5px 13px; font-size: 13px; font-weight: 700; letter-spacing: .04em;
+    text-transform: uppercase; cursor: pointer;
+  }
+  .sequence .step .n {
+    display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%;
+    background: rgba(255,255,255,.18); font-size: 11px;
+  }
+  .sequence .step.done { color: #bdeef4; border-color: rgba(189,238,244,.35); }
+  .sequence .step.done .n { background: #2f9e6a; color: #fff; }
+  .sequence .step.current { background: var(--gold); border-color: var(--gold); color: #3a2a00; }
+  .sequence .step.current .n { background: rgba(58,42,0,.18); }
+  .sequence .step:disabled { cursor: default; }
+  .sequence .arrow { color: rgba(255,255,255,.45); font-weight: 800; }
+  .prize-picker { display: flex; align-items: center; gap: 12px; margin-top: 2.4vh; }
   .prize-picker .icon-btn { font-size: 18px; padding: 5px 13px; }
   .prize-label { text-align: center; }
   .prize-label .kicker { text-transform: uppercase; letter-spacing: .16em; font-size: 12px; font-weight: 700; color: var(--gold); }
+  .cat-badge {
+    display: inline-block; margin: 8px 0 6px; padding: 5px 16px; border-radius: 999px;
+    font-size: clamp(13px, 1.5vw, 18px); font-weight: 800; letter-spacing: .12em; text-transform: uppercase;
+  }
+  .cat-badge[hidden] { display: none; }
+  .cat-badge.cat-g0 { background: rgba(255,255,255,.16); color: #fff; border: 1px solid rgba(255,255,255,.35); }
+  .cat-badge.cat-g1 { background: #7fd8e4; color: #063a42; }
+  .cat-badge.cat-g2 { background: var(--gold); color: #3a2a00; box-shadow: 0 0 24px rgba(245,197,66,.45); }
+  .pill.cat-g0 { background: #eef0f6; color: var(--muted); }
+  .pill.cat-g1 { background: var(--accent-soft); color: var(--accent-ink); }
+  .pill.cat-g2 { background: #fff5d6; color: #8a5a00; }
   .prize-name { font-size: clamp(26px, 3.8vw, 48px); font-weight: 800; letter-spacing: -0.02em; line-height: 1.1; }
   .prize-left { margin-top: 4px; font-size: 14px; opacity: .8; font-weight: 600; }
 
@@ -156,6 +204,29 @@
   .winner-ministry { margin-top: 10px; font-size: clamp(17px, 2.2vw, 28px); font-weight: 600; color: #bdeef4; }
   .reveal.rolling .winner-name { opacity: .85; }
   .reveal.won .winner-name { animation: pop .5s ease-out; }
+  /* Several winners at once */
+  .winner-grid { width: 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
+  .winner-grid[hidden] { display: none; }
+  .wcard {
+    position: relative; background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.16); border-radius: 14px;
+    padding: 12px 12px 10px; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 92px;
+  }
+  .wnum { position: absolute; top: 7px; left: 10px; font-size: 12px; font-weight: 800; opacity: .55; }
+  .wname { font-size: clamp(17px, 1.9vw, 26px); font-weight: 800; line-height: 1.15; word-break: break-word; }
+  .wmin { margin-top: 4px; font-size: clamp(13px, 1.2vw, 16px); font-weight: 600; color: #bdeef4; }
+  .winner-grid.many { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; }
+  .winner-grid.many .wname { font-size: clamp(15px, 1.5vw, 20px); }
+  .winner-grid.lots { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+  .winner-grid.lots .wcard { min-height: 70px; padding: 9px 8px 8px; }
+  .reveal.won .wcard { border-color: rgba(245,197,66,.55); animation: pop .5s ease-out; }
+  .wcard.rolling { opacity: .8; }
+  .wcard.fresh { animation: pop .5s ease-out; border-color: var(--gold); }
+  .wabsent {
+    margin-top: 8px; background: transparent; border: 1px solid rgba(255,255,255,.3); color: rgba(255,255,255,.75);
+    border-radius: 999px; padding: 2px 10px; font-size: 12px; font-weight: 700; cursor: pointer;
+  }
+  .wabsent:hover { background: rgba(255,255,255,.12); color: #fff; }
+  .wabsent[hidden] { display: none; }
   .reveal .placeholder { font-size: clamp(18px, 2.4vw, 26px); opacity: .55; font-weight: 600; }
   @keyframes pop { 0% { transform: scale(.85); } 60% { transform: scale(1.06); } 100% { transform: scale(1); } }
 
@@ -236,7 +307,10 @@
     .stage-title { font-size: 14px; line-height: 1.25; }
     #fs-btn { font-size: 0; padding: 6px 10px; }
     #fs-btn::before { content: '⛶'; font-size: 18px; }
-    .prize-picker { margin-top: 18px; gap: 8px; width: 100%; justify-content: space-between; }
+    .sequence { margin-top: 14px; gap: 4px; }
+    .sequence .step { padding: 4px 9px; font-size: 11px; gap: 4px; letter-spacing: .02em; }
+    .sequence .step .n { width: 16px; height: 16px; font-size: 10px; }
+    .prize-picker { margin-top: 14px; gap: 8px; width: 100%; justify-content: space-between; }
     .prize-picker .icon-btn { padding: 4px 12px; flex: none; }
     .prize-label { min-width: 0; flex: 1; }
     .prize-label .kicker { font-size: 11px; letter-spacing: .12em; }
@@ -245,6 +319,10 @@
     .reveal { margin-top: 16px; min-height: 140px; padding: 16px 12px; border-radius: 16px; }
     .winner-name { font-size: 24px; }
     .winner-ministry { font-size: 15px; margin-top: 6px; }
+    .winner-grid, .winner-grid.many, .winner-grid.lots { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 6px; }
+    .wcard { min-height: 70px; padding: 10px 6px 8px; }
+    .wname, .winner-grid.many .wname { font-size: 14px; }
+    .wmin { font-size: 12px; }
     .reveal .placeholder { font-size: 15px; }
     .stage-actions { margin-top: 16px; width: 100%; flex-direction: column; align-items: stretch; }
     .draw-btn { padding: 11px 20px; font-size: 17px; }
@@ -264,6 +342,9 @@
     .table-wrap td[data-label] { display: flex; align-items: center; gap: 8px; }
     .table-wrap td[data-label]::before { content: attr(data-label); font-size: 12px; font-weight: 700; color: var(--muted); }
     .m-full { flex: 1 1 100%; }
+    .table-wrap td.drag + td.m-full { flex: 1 1 0; min-width: 0; }
+    .drag-handle { font-size: 22px; padding: 8px 9px; margin-right: 0; }
+    tr.dragging { padding-left: 6px; padding-right: 6px; border-radius: 12px; }
     .m-strong { font-weight: 700; }
     .m-muted { color: var(--muted); font-size: 13px; }
     .m-hide { display: none !important; }
@@ -303,10 +384,14 @@
       <button class="icon-btn" id="fs-btn" title="Full screen (F)">⛶ Full screen</button>
     </div>
 
+    <!-- Draw sequence: Minor prizes › Major prizes › Grand prize -->
+    <nav class="sequence" id="sequence" aria-label="Draw sequence"></nav>
+
     <div class="prize-picker">
       <button class="icon-btn" id="prev-prize" title="Previous prize (←)">‹</button>
       <div class="prize-label">
         <div class="kicker" id="kicker">Now drawing</div>
+        <div class="cat-badge" id="cat-badge" hidden></div>
         <div class="prize-name" id="prize-name">—</div>
         <div class="prize-left" id="prize-left"></div>
       </div>
@@ -316,6 +401,7 @@
     <div class="reveal" id="reveal">
       <div class="placeholder" id="placeholder">Press Draw to pick a winner</div>
       <div class="winner-name" id="winner-name" hidden></div>
+      <div class="winner-grid" id="winner-grid" hidden></div>
       <div class="winner-ministry" id="winner-ministry" hidden></div>
     </div>
 
@@ -335,8 +421,8 @@
   <div class="card stack">
     <div>
       <h2>Add a prize</h2>
-      <p class="hint">Prizes are drawn in the order listed. Use the arrows to change the order — usually smaller prizes first.</p>
-      <p class="hint">To make a grand prize, pick its rank in the <b>Grand prize?</b> dropdown (1st, 2nd, 3rd…). You can change it anytime and the others move to make room. Grand prizes are drawn last, ending with the <b>1st Grand Prize</b>.</p>
+      <p class="hint"><b>Draw sequence: Minor prizes › Major prizes › Grand prize.</b> Within each, prizes are drawn in the order listed. To change the order, drag a prize by its <b>⠿</b> handle.</p>
+      <p class="hint">Pick each prize's <b>Category</b>: <b>Minor prize</b>, <b>Major prize</b> or <b>Grand prize</b>. There is only one Grand prize, drawn last. You can change the category anytime.</p>
       <p class="hint">A person who already won is left out of the next draws. <b>Grand prize</b> is the exception: everyone can win it, even people who already won something.</p>
     </div>
     <form class="row" id="prize-form">
@@ -349,7 +435,7 @@
         <input type="number" id="p-qty" min="1" value="1" required />
       </div>
       <div class="field" style="flex: 0 1 200px">
-        <label for="p-grand">Grand prize?</label>
+        <label for="p-grand">Category</label>
         <select id="p-grand"></select>
       </div>
       <button class="btn" type="submit">Add prize</button>
@@ -524,43 +610,55 @@
     orderPrizes();
   }
 
-  // Grand prizes are always drawn last. Among them, the very last one is the 1st Grand Prize,
-  // the one before it the 2nd Grand Prize, and so on.
+  // Prize categories, drawn in this order: minor prizes, then major prizes, then THE grand prize (only one).
+  // (Prizes saved before categories existed have no tier and count as minor.)
+  const group = (p) => (p.grand ? 2 : p.tier === 'major' ? 1 : 0);
   function orderPrizes() {
-    const sorted = [...S.prizes.filter(p => !p.grand), ...S.prizes.filter(p => p.grand)];
+    // Only one grand prize: keep the last one, any extra ones become major prizes
+    const grands = S.prizes.filter(p => p.grand);
+    grands.slice(0, -1).forEach(p => { p.grand = false; p.tier = 'major'; });
+    const sorted = [0, 1, 2].flatMap(g => S.prizes.filter(p => group(p) === g));
     if (sorted.some((p, i) => p !== S.prizes[i])) S.prizes = sorted;
   }
-  // Rank of a grand prize: 1 = 1st Grand Prize (drawn last). 0 = regular prize.
-  function grandRank(p) {
-    if (!p || !p.grand) return 0;
-    const grands = S.prizes.filter(x => x.grand);
-    return grands.length - grands.indexOf(p);
-  }
-  // Make a prize regular (rank 0) or the Nth grand prize; the other grand prizes shift to make room.
-  // Works for a new prize too (one not in the list yet).
-  function setGrandRank(p, rank) {
+  // The dropdown value for a prize: 'minor', 'major' or 'grand'
+  const categoryOf = (p) => (p.grand ? 'grand' : p.tier === 'major' ? 'major' : 'minor');
+  // Put a prize in a category (works for a new prize too). It goes to the end of its group.
+  // Picking Grand for a prize when another one is already grand turns the old one into a major prize.
+  function setCategory(p, value) {
     const rest = S.prizes.filter(x => x !== p);
-    const regular = rest.filter(x => !x.grand), grands = rest.filter(x => x.grand);
-    if (!rank) { p.grand = false; regular.push(p); }
-    else { p.grand = true; grands.splice(Math.max(0, grands.length - rank + 1), 0, p); }
-    S.prizes = [...regular, ...grands];
+    if (value === 'grand') {
+      rest.filter(x => x.grand).forEach(x => { x.grand = false; x.tier = 'major'; toast(`${x.name} is now a Major prize`); });
+      p.grand = true; p.tier = 'grand';
+    } else { p.grand = false; p.tier = value === 'major' ? 'major' : 'minor'; }
+    rest.splice(rest.filter(x => group(x) <= group(p)).length, 0, p);
+    S.prizes = rest;
   }
-  // Dropdown choices: Regular prize, 1st Grand Prize … up to `max`
-  function rankOptions(selected, max) {
-    let h = `<option value="0"${selected ? '' : ' selected'}>Regular prize</option>`;
-    for (let r = 1; r <= max; r++) h += `<option value="${r}"${r === selected ? ' selected' : ''}>${ordinal(r).toLowerCase()} Grand Prize</option>`;
-    return h;
+  // Dropdown choices: Minor prize, Major prize, Grand prize
+  function categoryOptions(selected) {
+    const opt = (v, text) => `<option value="${v}"${v === selected ? ' selected' : ''}>${text}</option>`;
+    return opt('minor', 'Minor prize') + opt('major', 'Major prize') + opt('grand', 'Grand prize');
   }
-  function ordinal(n) {
-    const suf = n % 100 >= 11 && n % 100 <= 13 ? 'TH' : ({ 1: 'ST', 2: 'ND', 3: 'RD' }[n % 10] || 'TH');
-    return n + suf;
+  const categoryClass = (v) => (v === 'grand' ? ' is-grand' : v === 'major' ? ' is-major' : '');
+  // "GRAND PRIZE", "MAJOR PRIZE" or "MINOR PRIZE"
+  function categoryLabel(p) {
+    if (!p) return '';
+    return p.grand ? 'GRAND PRIZE' : p.tier === 'major' ? 'MAJOR PRIZE' : 'MINOR PRIZE';
   }
-  function grandLabel(p) {
-    if (!p || !p.grand) return '';
-    return `${ordinal(grandRank(p))} GRAND PRIZE`;
+  // Full prize title for lists: "1ST GRAND PRIZE: SMART TV", "MINOR PRIZE: 1 SACK OF RICE"
+  function prizeTitle(p) { return `${categoryLabel(p)}: ${p.name}`; }
+  // Winners tab: colored category pill + prize name
+  function winnerPrizeCell(w) {
+    const p = S.prizes.find(x => x.id === w.prizeId);
+    if (!p) return `<b>${esc(w.prizeName)}</b>`;
+    return `<span class="pill cat-g${group(p)}">${esc(categoryLabel(p))}</span> <b>${esc(p.name)}</b>`;
   }
-  // Full prize title for lists: "1ST GRAND PRIZE: SMART TV" or just "1 SACK OF RICE"
-  function prizeTitle(p) { return p.grand ? `${grandLabel(p)}: ${p.name}` : p.name; }
+  // Names tab: "Won · MINOR PRIZE" (one pill per prize won)
+  function wonPills(entrantId) {
+    return S.winners.filter(w => w.entrantId === entrantId && !w.absent).map(w => {
+      const p = S.prizes.find(x => x.id === w.prizeId);
+      return p ? `<span class="pill cat-g${group(p)}">Won · ${esc(categoryLabel(p))}</span>` : '<span class="pill done">Won</span>';
+    }).join(' ');
+  }
   function winnerPrizeTitle(w) {
     const p = S.prizes.find(x => x.id === w.prizeId);
     return p ? prizeTitle(p) : w.prizeName;
@@ -721,17 +819,25 @@
   }
 
   let lastWinner = null; // winner record currently shown on stage
+  let lastBatch = null; // winner records shown in the grid (prizes with several winners)
+  let prizeDrag = null; // prize row being dragged in the Prizes tab
 
   function renderStage() {
     $('stage-title').textContent = S.title;
     const p = currentPrize();
     const left = p ? prizeLeft(p) : 0;
     const poolN = pool(p).length;
-    $('kicker').textContent = p && p.grand ? `${grandLabel(p)} · everyone can win` : 'Now drawing';
+    $('kicker').textContent = p && p.grand ? 'Now drawing · everyone can win' : 'Now drawing';
+    // Big colored badge: MINOR PRIZE / MAJOR PRIZE / 1ST GRAND PRIZE
+    $('cat-badge').hidden = !p;
+    if (p) { $('cat-badge').textContent = categoryLabel(p); $('cat-badge').className = `cat-badge cat-g${group(p)}`; }
     $('prize-name').textContent = p ? p.name : 'No prizes yet';
     $('prize-left').textContent = p
-      ? (left > 0 ? `${p.qty - left + 1} of ${p.qty}` : `All ${p.qty} drawn ✓`)
+      ? (left === 0 ? `All ${p.qty} drawn ✓`
+        : p.qty === 1 ? '1 winner'
+        : left === p.qty ? `${p.qty} winners` : `${p.qty} winners · ${left} left to draw`)
       : 'Add prizes in the Prizes tab';
+    renderSequence(p);
     const idx = p ? S.prizes.indexOf(p) : -1;
     $('prev-prize').disabled = idx <= 0;
     $('next-prize').disabled = idx < 0 || idx >= S.prizes.length - 1;
@@ -743,9 +849,12 @@
     const canDraw = !!p && left > 0 && poolN > 0 && !rolling;
     $('draw-btn').hidden = prizeDone;
     $('draw-btn').disabled = !canDraw;
-    $('draw-btn').textContent = lastWinner && left > 0 ? 'Draw next' : 'Draw';
+    const drawN = p ? Math.min(left, poolN) : 0;
+    $('draw-btn').textContent = p && p.qty > 1 && drawN > 1 ? `Draw ${drawN} winners`
+      : lastWinner && left > 0 ? 'Draw next' : 'Draw';
     $('nextprize-btn').hidden = !(prizeDone && nextPrize);
-    $('redraw-btn').hidden = prizeDone || !(lastWinner && !rolling && lastWinner.prizeId === (p && p.id) && !lastWinner.absent);
+    // Several-winner prizes have a "Not here" button on each winner card instead
+    $('redraw-btn').hidden = prizeDone || !!lastBatch || !(lastWinner && !rolling && lastWinner.prizeId === (p && p.id) && !lastWinner.absent);
 
     let foot;
     if (prizeDone) {
@@ -756,7 +865,10 @@
     $('stage-foot').innerHTML = foot;
 
     if (!rolling && !lastWinner) {
+      lastBatch = null;
+      $('winner-grid').hidden = true;
       $('reveal').className = 'reveal';
+      $('placeholder').textContent = p && p.qty > 1 && drawN > 1 ? `Press Draw to pick ${drawN} winners` : 'Press Draw to pick a winner';
       $('placeholder').hidden = false;
       $('winner-name').hidden = true;
       $('winner-ministry').hidden = true;
@@ -770,28 +882,33 @@
   }
 
   function renderPrizes() {
-    const grandCount = S.prizes.filter(p => p.grand).length;
-    // "Add a prize" dropdown: keep the current pick if it still exists
-    const addSel = $('p-grand'), keep = Math.min(+addSel.value || 0, grandCount + 1);
-    addSel.innerHTML = rankOptions(keep, grandCount + 1);
-    addSel.classList.toggle('is-grand', keep > 0);
+    if (prizeDrag) { prizeDrag.pending = true; return; }
+    // "Add a prize" dropdown: keep the current pick
+    const addSel = $('p-grand');
+    const keep = ['minor', 'major', 'grand'].includes(addSel.value) ? addSel.value : 'minor';
+    addSel.innerHTML = categoryOptions(keep);
+    addSel.className = categoryClass(keep).trim();
     if (!S.prizes.length) { $('prize-table').innerHTML = '<div class="empty">No prizes yet. Add the first one above.</div>'; return; }
     $('prize-table').innerHTML = `<div class="table-wrap"><table>
-      <thead><tr><th class="num">#</th><th>Prize</th><th class="num">Winners</th><th>Grand prize</th><th>Status</th><th></th></tr></thead>
+      <thead><tr><th class="num">#</th><th>Prize</th><th class="num">Winners</th><th>Category</th><th>Status</th><th></th></tr></thead>
       <tbody>${S.prizes.map((p, i) => {
+        // Section heading where a new category starts: "1 · MINOR PRIZES — drawn first"
+        const groupsUsed = [0, 1, 2].filter(g => S.prizes.some(x => group(x) === g));
+        const step = groupsUsed.indexOf(group(p));
+        const when = step === 0 ? 'drawn first' : step === groupsUsed.length - 1 ? 'drawn last' : 'drawn next';
+        const heading = i === 0 || group(S.prizes[i - 1]) !== group(p)
+          ? `<tr class="group-row g${group(p)}"><td colspan="6"><span class="n">${step + 1}</span>${GROUP_NAMES[group(p)]}<span class="when">— ${when}</span></td></tr>` : '';
         const done = p.qty - prizeLeft(p);
         const status = done === 0 ? '<span class="pill">Not drawn</span>'
           : done >= p.qty ? '<span class="pill done">Done</span>'
           : `<span class="pill warm">${done} of ${p.qty} drawn</span>`;
-        return `<tr>
-          <td class="num m-hide">${i + 1}</td>
+        return `${heading}<tr data-id="${p.id}" data-g="${group(p)}">
+          <td class="drag"><button type="button" class="drag-handle" data-drag="${p.id}" title="Drag up or down to reorder" aria-label="Drag to reorder ${esc(p.name)}">⠿</button><span class="m-hide">${i + 1}</span></td>
           <td class="m-full"><input type="text" value="${esc(p.name)}" data-pname="${p.id}" aria-label="Prize name" /></td>
           <td class="num" data-label="Winners"><input type="number" min="${Math.max(1, done)}" value="${p.qty}" data-pqty="${p.id}" style="width:80px" aria-label="Number of winners" /></td>
-          <td data-label="Grand prize?"><select data-prank="${p.id}" class="rank-select${p.grand ? ' is-grand' : ''}" aria-label="Grand prize rank">${rankOptions(grandRank(p), grandCount + (p.grand ? 0 : 1))}</select></td>
+          <td data-label="Category"><select data-prank="${p.id}" class="rank-select${categoryClass(categoryOf(p))}" aria-label="Prize category">${categoryOptions(categoryOf(p))}</select></td>
           <td>${status}</td>
           <td class="actions">
-            <button class="btn ghost small" data-pup="${p.id}" ${i === 0 || (p.grand && !S.prizes[i - 1].grand) ? 'disabled' : ''} title="Move up">↑</button>
-            <button class="btn ghost small" data-pdown="${p.id}" ${i === S.prizes.length - 1 || (!p.grand && S.prizes[i + 1].grand) ? 'disabled' : ''} title="Move down">↓</button>
             <button class="btn danger small" data-pdel="${p.id}">Remove</button>
           </td></tr>`;
       }).join('')}</tbody></table></div>`;
@@ -810,7 +927,7 @@
       <thead><tr><th>Name</th><th>Ministry</th><th>Status</th><th></th></tr></thead>
       <tbody>${list.map(e => `<tr>
         <td class="m-full m-strong">${esc(fullName(e))}</td><td class="m-muted">${esc(e.ministry)}</td>
-        <td>${wonIds.has(e.id) ? '<span class="pill done">Won</span>' : absentIds.has(e.id) ? '<span class="pill warm">Absent</span>' : ''}${e.src ? ` <span class="pill">${e.kind === 'walkin' ? 'Walk-in' : 'Checked in'}</span>` : ''}</td>
+        <td>${wonIds.has(e.id) ? wonPills(e.id) : absentIds.has(e.id) ? '<span class="pill warm">Absent</span>' : ''}${e.src ? ` <span class="pill">${e.kind === 'walkin' ? 'Walk-in' : 'Checked in'}</span>` : ''}</td>
         <td class="actions"><button class="btn danger small" data-edel="${e.id}">Remove</button></td>
       </tr>`).join('')}</tbody></table></div>`;
   }
@@ -822,7 +939,7 @@
     $('winner-table').innerHTML = `<div class="table-wrap"><table>
       <thead><tr><th>Prize</th><th>Winner</th><th>Time</th><th></th></tr></thead>
       <tbody>${list.map(w => `<tr style="${w.absent ? 'opacity:.55' : ''}">
-        <td class="m-full"><b>${esc(winnerPrizeTitle(w))}</b></td>
+        <td class="m-full">${winnerPrizeCell(w)}</td>
         <td class="m-full">${w.absent ? '<s>' : ''}${esc(displayLine(w.name, w.ministry))}${w.absent ? '</s> <span class="pill warm">Absent</span>' : ''}</td>
         <td class="m-muted">${new Date(w.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</td>
         <td class="actions"><button class="btn ghost small" data-wundo="${w.id}">Undo</button></td>
@@ -846,15 +963,42 @@
   // ---------- Drawing ----------
   let rolling = false;
 
+  // Pick n different people fairly (crypto RNG), without repeats.
+  function pickMany(list, n) {
+    const a = list.slice(), out = [];
+    for (let k = 0; k < n && a.length; k++) out.push(a.splice(randInt(a.length), 1)[0]);
+    return out;
+  }
+  const makeRec = (p, e) => ({
+    id: uid(), prizeId: p.id, prizeName: p.name, entrantId: e.id,
+    name: fullName(e), ministry: e.ministry, at: Date.now(), absent: false,
+  });
+  // Cards for a prize with several winners
+  function gridHtml(n) {
+    return Array.from({ length: n }, (_, i) =>
+      `<div class="wcard" data-slot="${i}"><span class="wnum">${i + 1}</span><div class="wname"></div><div class="wmin"></div>` +
+      `<button class="wabsent" data-absent="${i}" hidden title="This winner is not here — draw someone else for this slot">Not here</button></div>`).join('');
+  }
+  function fillCard(i, e) {
+    const c = $('winner-grid').querySelector(`[data-slot="${i}"]`); if (!c) return;
+    c.querySelector('.wname').textContent = e.name || fullName(e);
+    c.querySelector('.wmin').textContent = e.ministry || '\u00a0';
+  }
+
+
+  // One press draws ALL the winners still left for this prize (e.g. 5 winners → 5 names at once).
   function draw() {
     const p = currentPrize();
     const candidates = pool(p);
     if (rolling || !p || prizeLeft(p) <= 0 || !candidates.length) return;
+    const n = Math.min(prizeLeft(p), candidates.length);
+    if (p.qty > 1) return drawBatch(p, candidates, n);
 
     // Winner is chosen up front with the fair RNG; the rolling names are just for show.
     const winner = candidates[randInt(candidates.length)];
     rolling = true;
-    lastWinner = null;
+    lastWinner = null; lastBatch = null;
+    $('winner-grid').hidden = true;
     stopConfetti();
 
     const box = $('reveal'), nameEl = $('winner-name'), minEl = $('winner-ministry');
@@ -902,6 +1046,87 @@
     requestAnimationFrame(frame);
   }
 
+  function drawBatch(p, candidates, n) {
+    const winners = pickMany(candidates, n); // chosen up front; the rolling is just for show
+    rolling = true;
+    lastWinner = null; lastBatch = null;
+    stopConfetti();
+    const box = $('reveal'), grid = $('winner-grid');
+    box.className = 'reveal rolling';
+    $('placeholder').hidden = true; $('winner-name').hidden = true; $('winner-ministry').hidden = true;
+    grid.innerHTML = gridHtml(n);
+    grid.className = `winner-grid${n > 6 ? ' many' : ''}${n > 12 ? ' lots' : ''}`;
+    grid.hidden = false;
+    renderStage();
+
+    const total = S.rollMs, start = performance.now();
+    let lastSwap = 0;
+    function frame(now) {
+      const t = (now - start) / total;
+      if (t < 1) {
+        if (now - lastSwap > 60 + 380 * t * t * t) {
+          for (let i = 0; i < n; i++) fillCard(i, candidates[randInt(candidates.length)]);
+          lastSwap = now;
+        }
+        requestAnimationFrame(frame);
+      } else finish();
+    }
+    function finish() {
+      const recs = winners.map(e => makeRec(p, e));
+      S.winners.push(...recs);
+      save();
+      lastBatch = recs; lastWinner = recs[recs.length - 1];
+      rolling = false;
+      recs.forEach((r, i) => fillCard(i, r));
+      void box.offsetWidth;
+      box.className = 'reveal won';
+      grid.querySelectorAll('.wabsent').forEach(b => { b.hidden = false; });
+      startConfetti();
+      renderCounts(); renderStage();
+    }
+    requestAnimationFrame(frame);
+  }
+
+  // A winner in the grid is not here: mark them absent and draw someone else for that one slot.
+  function redrawSlot(i) {
+    const p = currentPrize();
+    if (rolling || !lastBatch || !lastBatch[i] || !p) return;
+    const old = lastBatch[i];
+    const candidates = pool(p).filter(e => e.id !== old.entrantId);
+    if (!candidates.length) { toast('No one else is left in the draw'); return; }
+    old.absent = true;
+    const e = candidates[randInt(candidates.length)];
+    rolling = true;
+    const card = $('winner-grid').querySelector(`[data-slot="${i}"]`);
+    card.classList.add('rolling');
+    $('winner-grid').querySelectorAll('.wabsent').forEach(b => { b.hidden = true; });
+    toast(`${old.name} marked absent`);
+    renderStage();
+    const total = Math.min(S.rollMs, 2500), start = performance.now();
+    let lastSwap = 0;
+    function frame(now) {
+      const t = (now - start) / total;
+      if (t < 1) {
+        if (now - lastSwap > 60 + 380 * t * t * t) { fillCard(i, candidates[randInt(candidates.length)]); lastSwap = now; }
+        requestAnimationFrame(frame);
+      } else {
+        const rec = makeRec(p, e);
+        S.winners.push(rec);
+        save();
+        lastBatch[i] = rec; lastWinner = rec;
+        rolling = false;
+        fillCard(i, rec);
+        card.classList.remove('rolling'); void card.offsetWidth; card.classList.add('fresh');
+        $('winner-grid').querySelectorAll('.wabsent').forEach(b => { b.hidden = false; });
+        renderCounts(); renderStage();
+      }
+    }
+    requestAnimationFrame(frame);
+  }
+  $('winner-grid').addEventListener('click', (ev) => {
+    const b = ev.target.closest('[data-absent]'); if (b) redrawSlot(Number(b.dataset.absent));
+  });
+
   function markAbsentAndRedraw() {
     if (!lastWinner || rolling) return;
     lastWinner.absent = true;
@@ -910,6 +1135,33 @@
     lastWinner = null;
     draw();
   }
+
+  // ---------- Draw sequence (Minor prizes › Major prizes › Grand prize) ----------
+  const GROUP_NAMES = ['Minor prizes', 'Major prizes', 'Grand prize'];
+  // Only lists the categories that have prizes. Done = every prize in it fully drawn.
+  // Tapping a step jumps to the first prize in it that still has winners to draw.
+  function renderSequence(p) {
+    const groups = [0, 1, 2].filter(g => S.prizes.some(x => group(x) === g));
+    if (groups.length < 2) { $('sequence').innerHTML = ''; return; }
+    const cur = p ? group(p) : -1;
+    $('sequence').innerHTML = groups.map((g, k) => {
+      const list = S.prizes.filter(x => group(x) === g);
+      const done = list.every(x => prizeLeft(x) === 0);
+      const cls = g === cur ? 'current' : done ? 'done' : '';
+      return (k ? '<span class="arrow">›</span>' : '') +
+        `<button class="step ${cls}" data-group="${g}" ${g === cur ? 'aria-current="step"' : ''}><span class="n">${done ? '✓' : k + 1}</span>${GROUP_NAMES[g]}</button>`;
+    }).join('');
+  }
+  $('sequence').addEventListener('click', (ev) => {
+    const b = ev.target.closest('[data-group]'); if (!b || rolling) return;
+    const g = Number(b.dataset.group);
+    const list = S.prizes.filter(x => group(x) === g);
+    const target = list.find(x => prizeLeft(x) > 0) || list[0];
+    if (!target || target.id === S.currentPrizeId) return;
+    S.currentPrizeId = target.id;
+    lastWinner = null; stopConfetti();
+    save(); renderStage();
+  });
 
   function movePrize(delta) {
     if (rolling || S.prizes.length < 2) return;
@@ -986,12 +1238,12 @@
     const name = cap($('p-name').value);
     const qty = Math.max(1, parseInt($('p-qty').value, 10) || 1);
     if (!name) return;
-    setGrandRank({ id: uid(), name, qty, grand: false }, +$('p-grand').value || 0);
+    setCategory({ id: uid(), name, qty, grand: false }, $('p-grand').value || 'minor');
     save();
-    $('p-name').value = ''; $('p-qty').value = 1; $('p-grand').value = '0'; $('p-name').focus();
+    $('p-name').value = ''; $('p-qty').value = 1; $('p-name').focus(); // keep the category for the next prize
     renderAll();
   });
-  $('p-grand').addEventListener('change', (ev) => ev.target.classList.toggle('is-grand', +ev.target.value > 0));
+  $('p-grand').addEventListener('change', (ev) => { ev.target.className = categoryClass(ev.target.value).trim(); });
   $('prize-table').addEventListener('change', (ev) => {
     const t = ev.target;
     if (t.dataset.pname) {
@@ -1006,19 +1258,15 @@
     }
     if (t.dataset.prank) {
       const p = S.prizes.find(p => p.id === t.dataset.prank);
-      if (p) setGrandRank(p, +t.value || 0);
+      if (p) setCategory(p, t.value);
     }
     save(); renderAll();
   });
   $('prize-table').addEventListener('click', (ev) => {
     const b = ev.target.closest('button'); if (!b) return;
-    const id = b.dataset.pup || b.dataset.pdown || b.dataset.pdel;
+    const id = b.dataset.pdel;
     const i = S.prizes.findIndex(p => p.id === id);
     if (i < 0) return;
-    // Arrows move a prize within its own group: regular prizes stay above, grand prizes stay at the end
-    const sameGroup = (j) => j >= 0 && j < S.prizes.length && !!S.prizes[j].grand === !!S.prizes[i].grand;
-    if (b.dataset.pup && sameGroup(i - 1)) [S.prizes[i - 1], S.prizes[i]] = [S.prizes[i], S.prizes[i - 1]];
-    if (b.dataset.pdown && sameGroup(i + 1)) [S.prizes[i + 1], S.prizes[i]] = [S.prizes[i], S.prizes[i + 1]];
     if (b.dataset.pdel) {
       const n = S.winners.filter(w => w.prizeId === id).length;
       if (n && !confirm(`"${S.prizes[i].name}" already has ${n} winner(s). Remove the prize and its winners?`)) return;
@@ -1026,6 +1274,74 @@
       S.prizes.splice(i, 1);
     }
     save(); renderAll();
+  });
+
+  // ---------- Drag to reorder prizes (mouse and touch) ----------
+  // Grab the ⠿ handle and drag up/down. A prize moves only within its own category
+  // (minor, major, grand), because categories are always drawn in that order.
+  const groupRows = (g) => [...$('prize-table').querySelectorAll(`tbody tr[data-g="${g}"]`)];
+  function placeDragged() {
+    const d = prizeDrag, row = d.row;
+    row.style.transform = '';
+    let moved = true;
+    while (moved) {
+      moved = false;
+      const rows = groupRows(d.g), k = rows.indexOf(row);
+      const prev = rows[k - 1], next = rows[k + 1];
+      const r = (el) => el.getBoundingClientRect();
+      if (prev && d.y < r(prev).top + r(prev).height / 2) { prev.before(row); moved = true; }
+      else if (next && d.y > r(next).top + r(next).height / 2) { next.after(row); moved = true; }
+    }
+    // keep the row under the finger/mouse
+    const top = row.getBoundingClientRect().top;
+    const rows = groupRows(d.g), first = rows[0].getBoundingClientRect(), last = rows[rows.length - 1].getBoundingClientRect();
+    const want = Math.max(first.top, Math.min(last.bottom - row.offsetHeight, d.y - d.grab));
+    row.style.transform = `translateY(${want - top}px)`;
+  }
+  function endPrizeDrag() {
+    const d = prizeDrag; if (!d) return;
+    clearInterval(d.scroller);
+    d.row.classList.remove('dragging'); d.row.style.transform = '';
+    document.body.classList.remove('prize-dragging');
+    prizeDrag = null;
+    const order = [...$('prize-table').querySelectorAll('tbody tr[data-id]')].map(tr => tr.dataset.id);
+    const byId = new Map(S.prizes.map(p => [p.id, p]));
+    const next = order.map(id => byId.get(id)).filter(Boolean);
+    S.prizes.forEach(p => { if (!next.includes(p)) next.push(p); }); // anything added meanwhile
+    if (next.some((p, i) => p !== S.prizes[i])) { S.prizes = next; save(); }
+    renderAll();
+  }
+  $('prize-table').addEventListener('pointerdown', (ev) => {
+    const h = ev.target.closest('[data-drag]'); if (!h || prizeDrag || ev.button > 0) return;
+    ev.preventDefault();
+    const row = h.closest('tr');
+    prizeDrag = { row, g: row.dataset.g, y: ev.clientY, grab: ev.clientY - row.getBoundingClientRect().top, id: ev.pointerId };
+    try { h.setPointerCapture(ev.pointerId); } catch (e) {}
+    row.classList.add('dragging');
+    document.body.classList.add('prize-dragging');
+    // scroll the page when dragging near the top or bottom edge
+    prizeDrag.scroller = setInterval(() => {
+      if (!prizeDrag) return;
+      const edge = 70, y = prizeDrag.y;
+      const dy = y < edge ? -12 : y > innerHeight - edge ? 12 : 0;
+      if (dy) { scrollBy(0, dy); placeDragged(); }
+    }, 16);
+  });
+  $('prize-table').addEventListener('pointermove', (ev) => {
+    if (!prizeDrag || ev.pointerId !== prizeDrag.id) return;
+    prizeDrag.y = ev.clientY; placeDragged();
+  });
+  $('prize-table').addEventListener('pointerup', (ev) => { if (prizeDrag && ev.pointerId === prizeDrag.id) endPrizeDrag(); });
+  $('prize-table').addEventListener('pointercancel', () => endPrizeDrag());
+  // Keyboard: focus the handle and press ↑ / ↓
+  $('prize-table').addEventListener('keydown', (ev) => {
+    const h = ev.target.closest('[data-drag]'); if (!h || !['ArrowUp', 'ArrowDown'].includes(ev.key)) return;
+    ev.preventDefault();
+    const i = S.prizes.findIndex(p => p.id === h.dataset.drag), j = i + (ev.key === 'ArrowUp' ? -1 : 1);
+    if (i < 0 || j < 0 || j >= S.prizes.length || group(S.prizes[j]) !== group(S.prizes[i])) return;
+    [S.prizes[i], S.prizes[j]] = [S.prizes[j], S.prizes[i]];
+    save(); renderAll();
+    const again = $('prize-table').querySelector(`[data-drag="${h.dataset.drag}"]`); if (again) again.focus();
   });
 
   // ---------- Entrants events ----------
@@ -1152,11 +1468,11 @@
       mi: String.fromCharCode(65 + randInt(26)) + '.', ministry: mins[randInt(mins.length)],
     });
     if (!S.prizes.length) S.prizes.push(
-      { id: uid(), name: '1 sack of rice', qty: 3 },
-      { id: uid(), name: 'Grocery package', qty: 5 },
-      { id: uid(), name: 'Electric fan', qty: 2 },
-      { id: uid(), name: 'Rice cooker', qty: 1, grand: true },
-      { id: uid(), name: 'Refrigerator', qty: 1, grand: true },
+      { id: uid(), name: '1 sack of rice', qty: 3, tier: 'minor' },
+      { id: uid(), name: 'Grocery package', qty: 5, tier: 'minor' },
+      { id: uid(), name: 'Electric fan', qty: 2, tier: 'major' },
+      { id: uid(), name: 'Rice cooker', qty: 1, tier: 'major' },
+      { id: uid(), name: 'Refrigerator', qty: 1, tier: 'major' },
       { id: uid(), name: 'Smart TV', qty: 1, grand: true },
     );
     const r = addEntrants(list);
