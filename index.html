@@ -845,24 +845,41 @@
     const m = p && !p.grand && p.qty === 1 && /^(.*\S)\s+#(\d+)$/.exec(p.name);
     return m ? { base: up(m[1]), num: Number(m[2]) } : null;
   }
-  // The prizes one press draws, starting at p: p plus the next numbered prizes of the same name
-  // that still need a winner (just [p] for any other prize).
-  function seriesRun(p) {
+  // Fixed groups by number: #1–#20, #21–#40, #41–#60 … (with 20 per draw).
+  // Returns every prize in p's group, or null if p is not a numbered prize (or is alone in its group).
+  function seriesBlock(p) {
     const s = seriesOf(p);
-    if (!s || prizeLeft(p) <= 0) return [p];
-    const run = [p];
-    for (let i = S.prizes.indexOf(p) + 1; i < S.prizes.length && run.length < NUMBERED_PER_DRAW; i++) {
-      const q = S.prizes[i], t = seriesOf(q);
-      if (!t || t.base !== s.base) break;
-      if (prizeLeft(q) > 0) run.push(q);
-    }
-    return run;
+    if (!s) return null;
+    const k = Math.floor((s.num - 1) / NUMBERED_PER_DRAW);
+    const list = S.prizes.filter(q => { const t = seriesOf(q); return t && t.base === s.base && Math.floor((t.num - 1) / NUMBERED_PER_DRAW) === k; });
+    return list.length > 1 ? list : null;
+  }
+  // The prizes one press draws: the ones in p's group that still need a winner (just [p] otherwise)
+  function seriesRun(p) {
+    const b = seriesBlock(p);
+    return b ? b.filter(q => prizeLeft(q) > 0) : [p];
   }
   // "CHRISTMAS GIFT #1 – #20"
-  function runLabel(run) {
-    if (run.length < 2) return run[0] ? run[0].name : '';
-    const a = seriesOf(run[0]), b = seriesOf(run[run.length - 1]);
-    return `${a.base} #${a.num} – #${b.num}`;
+  function runLabel(list) {
+    if (list.length < 2) return list[0] ? list[0].name : '';
+    const nums = list.map(q => seriesOf(q).num);
+    return `${seriesOf(list[0]).base} #${Math.min(...nums)} – #${Math.max(...nums)}`;
+  }
+  // Prize-list positions a prize covers on the Draw screen (its whole group for numbered prizes)
+  function spanOf(p) {
+    const ix = (seriesBlock(p) || [p]).map(q => S.prizes.indexOf(q));
+    return [Math.min(...ix), Math.max(...ix)];
+  }
+  // The prize the ‹ › arrows go to: the next/previous prize, or whole group of numbered prizes
+  function stepTarget(p, delta) {
+    if (!p) return null;
+    const [a, b] = spanOf(p);
+    return groupStart(S.prizes[delta > 0 ? b + 1 : a - 1]);
+  }
+  // For a numbered prize, the first prize of its group (so the screen always shows the whole group)
+  function groupStart(q) {
+    const bl = q && seriesBlock(q);
+    return bl ? S.prizes[spanOf(q)[0]] : (q || null);
   }
   let lastRun = null; // the numbered prizes drawn together in the last press (shown on stage)
 
@@ -908,10 +925,10 @@
     $('stage-title').textContent = S.title;
     const p = currentPrize();
     // Numbered prizes (CHRISTMAS GIFT #1…) are drawn up to NUMBERED_PER_DRAW at a time
-    const shownRun = p && lastRun && lastRun.includes(p) ? lastRun : null; // just drawn together
-    const run = p ? seriesRun(p) : [];
-    const multi = run.length > 1;
-    const left = p ? (multi ? run.length : prizeLeft(p)) : 0;
+    const block = p ? seriesBlock(p) : null;  // e.g. CHRISTMAS GIFT #21 – #40
+    const run = block ? seriesRun(p) : [];     // the ones in it still to draw
+    const multi = !!block;
+    const left = p ? (block ? run.length : prizeLeft(p)) : 0;
     const poolN = pool(p).length;
     const canN = drawable(p).length;
     const round = regularRound();
@@ -920,9 +937,10 @@
     // Big colored badge: MINOR PRIZE / MAJOR PRIZE / 1ST GRAND PRIZE
     $('cat-badge').hidden = !p;
     if (p) { $('cat-badge').textContent = categoryLabel(p); $('cat-badge').className = `cat-badge cat-g${group(p)}`; }
-    $('prize-name').textContent = shownRun ? runLabel(shownRun) : multi ? runLabel(run) : p ? p.name : 'No prizes yet';
-    $('prize-left').textContent = shownRun && left === 0 ? `${shownRun.length} prizes drawn ✓ · 1 winner each`
-      : multi ? `${run.length} prizes · 1 winner each`
+    $('prize-name').textContent = block ? runLabel(block) : p ? p.name : 'No prizes yet';
+    $('prize-left').textContent = block
+      ? (left === 0 ? `${block.length} prizes drawn ✓ · 1 winner each`
+        : left === block.length ? `${block.length} prizes · 1 winner each` : `${block.length} prizes · ${left} left to draw`)
       : p
       ? (left === 0 ? `All ${p.qty} drawn ✓`
         : p.qty === 1 ? '1 winner'
@@ -930,8 +948,8 @@
       : 'Add prizes in the Prizes tab';
     renderSequence(p);
     const idx = p ? S.prizes.indexOf(p) : -1;
-    $('prev-prize').disabled = idx <= 0;
-    $('next-prize').disabled = idx < 0 || idx >= S.prizes.length - 1;
+    $('prev-prize').disabled = !stepTarget(p, -1);
+    $('next-prize').disabled = !stepTarget(p, 1);
     $('prev-prize').style.visibility = S.prizes.length > 1 ? '' : 'hidden';
     $('next-prize').style.visibility = S.prizes.length > 1 ? '' : 'hidden';
 
@@ -1083,13 +1101,17 @@
   function draw() {
     const p = currentPrize();
     const candidates = pool(p);
-    if (rolling || !p || prizeLeft(p) <= 0 || !candidates.length) return;
+    if (rolling || !p || !candidates.length) return;
     const roundBefore = regularRound();
+    // Numbered prizes (CHRISTMAS GIFT #1…): the whole group of 20 in one press, 1 winner each
+    if (seriesBlock(p)) {
+      const run = seriesRun(p);
+      if (run.length) drawBatch(run[0], candidates, Math.min(run.length, drawable(p).length), roundBefore, run);
+      return;
+    }
+    if (prizeLeft(p) <= 0) return;
     const n = Math.min(prizeLeft(p), drawable(p).length);
     if (p.qty > 1) return drawBatch(p, candidates, n, roundBefore);
-    // Numbered prizes (CHRISTMAS GIFT #1…): up to NUMBERED_PER_DRAW of them in one press, 1 winner each
-    const run = seriesRun(p);
-    if (run.length > 1) return drawBatch(p, candidates, Math.min(run.length, drawable(p).length), roundBefore, run);
     lastRun = null;
 
     // Winner is chosen up front with the fair RNG; the rolling names are just for show.
@@ -1274,19 +1296,19 @@
 
   function movePrize(delta) {
     if (rolling || S.prizes.length < 2) return;
-    const p = currentPrize();
-    const i = S.prizes.indexOf(p) + delta;
-    if (i < 0 || i >= S.prizes.length) return;
-    S.currentPrizeId = S.prizes[i].id;
+    const t = stepTarget(currentPrize(), delta);
+    if (!t) return;
+    S.currentPrizeId = t.id;
     lastWinner = null; lastRun = null; stopConfetti();
     save(); renderStage();
   }
   // "Next prize": the first prize after this one (or after the numbered prizes just drawn
   // together) that still needs winners; otherwise simply the next one in the list.
   function nextPrizeAfter(p) {
-    let i = S.prizes.indexOf(p);
-    if (lastRun && lastRun.includes(p)) i = Math.max(i, ...lastRun.map(x => S.prizes.indexOf(x)));
-    return S.prizes.slice(i + 1).find(x => prizeLeft(x) > 0) || S.prizes[i + 1] || null;
+    const end = spanOf(p)[1];
+    return groupStart(S.prizes.slice(end + 1).find(x => prizeLeft(x) > 0))
+      || stepTarget(p, 1)
+      || groupStart(S.prizes.find(x => prizeLeft(x) > 0)); // prizes skipped earlier in the list
   }
   function goNextPrize() {
     if (rolling) return;
