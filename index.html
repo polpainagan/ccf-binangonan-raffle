@@ -385,7 +385,7 @@
     </div>
 
     <!-- Draw sequence: Minor prizes › Major prizes › Grand prize -->
-    <nav class="sequence" id="sequence" aria-label="Draw sequence"></nav>
+    <nav class="sequence" id="sequence" aria-label="Draw sequence" style="display:none"></nav>
 
     <div class="prize-picker">
       <button class="icon-btn" id="prev-prize" title="Previous prize (←)">‹</button>
@@ -412,7 +412,7 @@
     </div>
     <div class="stage-foot" id="stage-foot"></div>
 
-    <div class="recent" id="recent"></div>
+    <div class="recent" id="recent" style="display:none"></div>
   </div>
 </section>
 
@@ -770,16 +770,50 @@
   const prizeWins = (pid) => S.winners.filter(w => w.prizeId === pid && !w.absent);
   const prizeLeft = (p) => Math.max(0, p.qty - prizeWins(p.id).length);
   // Who can still win a prize:
-  //  - regular prize: everyone who has NOT won anything yet
+  //  - regular prize (minor/major): drawn in ROUNDS. Round 1 = everyone who has not won yet.
+  //    Once everyone has won, all participants automatically join Round 2, and so on.
   //  - grand prize: everyone, even past winners (except whoever already won this grand prize)
   //  - people marked absent are left out of every draw
+  const absentSet = () => new Set(S.winners.filter(w => w.absent).map(w => w.entrantId));
+  // Everyone who can win a regular prize in any round (not absent)
+  const regularEligible = () => { const a = absentSet(); return S.entrants.filter(e => !a.has(e.id)); };
+  // How many minor/major prizes each person has won
+  function regularWins() {
+    const grandIds = new Set(S.prizes.filter(p => p.grand).map(p => p.id));
+    const m = new Map();
+    for (const w of S.winners) if (!w.absent && !grandIds.has(w.prizeId)) m.set(w.entrantId, (m.get(w.entrantId) || 0) + 1);
+    return m;
+  }
+  // Current round of minor/major prizes: 1 + the fewest wins anyone still in the draw has
+  function regularRound() {
+    const all = regularEligible(), wins = regularWins();
+    if (!all.length) return 1;
+    return 1 + Math.min(...all.map(e => wins.get(e.id) || 0));
+  }
   function pool(prize) {
-    const out = new Set();
-    for (const w of S.winners) {
-      if (w.absent) out.add(w.entrantId);
-      else if (!(prize && prize.grand) || w.prizeId === prize.id) out.add(w.entrantId);
+    if (prize && prize.grand) {
+      const out = new Set();
+      for (const w of S.winners) if (w.absent || w.prizeId === prize.id) out.add(w.entrantId);
+      return S.entrants.filter(e => !out.has(e.id));
     }
-    return S.entrants.filter(e => !out.has(e.id));
+    const wins = regularWins(), need = regularRound() - 1;
+    return regularEligible().filter(e => (wins.get(e.id) || 0) === need);
+  }
+  // How many people a prize can still be drawn among (a regular prize can spill into the next round)
+  const drawable = (p) => (p && p.grand ? pool(p) : regularEligible());
+  // Pick n winners fairly: everyone left in this round first; if the prize needs more
+  // winners than are left, the rest come from the next round (everyone else).
+  function fairPick(p, n, exclude = new Set()) {
+    const first = pickMany(pool(p).filter(e => !exclude.has(e.id)), n);
+    if (first.length >= n || (p && p.grand)) return first;
+    const taken = new Set([...exclude, ...first.map(e => e.id)]);
+    return first.concat(pickMany(regularEligible().filter(e => !taken.has(e.id)), n - first.length));
+  }
+  // After a draw: tell everyone when a new round has started
+  function announceRound(before, p) {
+    if (p && p.grand) return;
+    const r = regularRound();
+    if (r > before) toast(`Everyone has won! All participants are back in the draw — Round ${r}`);
   }
   function currentPrize() {
     let p = S.prizes.find(p => p.id === S.currentPrizeId);
@@ -824,7 +858,10 @@
     const p = currentPrize();
     const left = p ? prizeLeft(p) : 0;
     const poolN = pool(p).length;
-    $('kicker').textContent = p && p.grand ? 'Now drawing · everyone can win' : 'Now drawing';
+    const canN = drawable(p).length;
+    const round = regularRound();
+    $('kicker').textContent = p && p.grand ? 'Now drawing · everyone can win'
+      : p && round > 1 ? `Now drawing · Round ${round} · everyone is back in` : 'Now drawing';
     // Big colored badge: MINOR PRIZE / MAJOR PRIZE / 1ST GRAND PRIZE
     $('cat-badge').hidden = !p;
     if (p) { $('cat-badge').textContent = categoryLabel(p); $('cat-badge').className = `cat-badge cat-g${group(p)}`; }
@@ -843,10 +880,10 @@
 
     const prizeDone = !!p && left === 0 && !rolling;
     const nextPrize = p ? S.prizes[idx + 1] : null;
-    const canDraw = !!p && left > 0 && poolN > 0 && !rolling;
+    const canDraw = !!p && left > 0 && canN > 0 && !rolling;
     $('draw-btn').hidden = prizeDone;
     $('draw-btn').disabled = !canDraw;
-    const drawN = p ? Math.min(left, poolN) : 0;
+    const drawN = p ? Math.min(left, canN) : 0;
     $('draw-btn').textContent = p && p.qty > 1 && drawN > 1 ? `Draw ${drawN} winners`
       : lastWinner && left > 0 ? 'Draw next' : 'Draw';
     $('nextprize-btn').hidden = !(prizeDone && nextPrize);
@@ -857,8 +894,10 @@
     if (prizeDone) {
       foot = nextPrize ? '' : 'All prizes have been drawn — congratulations to all the winners!';
     } else if (!S.entrants.length) foot = 'Add names in the Names tab';
-    else if (!poolN) foot = 'Everyone has already won';
-    else foot = `${poolN} name${poolN === 1 ? '' : 's'} in the draw<span class="kbd-tip"> &nbsp;·&nbsp; <span class="kbd">Space</span> to draw</span>`;
+    else if (!canN) foot = p && p.grand ? 'Everyone has already won this prize' : 'No one is left in the draw';
+    else foot = (p && !p.grand && left > poolN && canN > poolN
+        ? `${poolN} name${poolN === 1 ? '' : 's'} left in Round ${round} · then everyone is back in the draw`
+        : `${poolN} name${poolN === 1 ? '' : 's'} in the draw${p && !p.grand && round > 1 ? ` (Round ${round})` : ''}`) + `<span class="kbd-tip"> &nbsp;·&nbsp; <span class="kbd">Space</span> to draw</span>`;
     $('stage-foot').innerHTML = foot;
 
     if (!rolling && !lastWinner) {
@@ -919,7 +958,7 @@
       .filter(e => !q || displayLine(fullName(e), e.ministry).toLowerCase().includes(q))
       .sort((a, b) => a.last.localeCompare(b.last) || a.first.localeCompare(b.first));
     if (!S.entrants.length) { $('entrant-table').innerHTML = '<div class="empty">No names yet. Add one, paste a list, or load sample data from Settings.</div>'; return; }
-    $('entrant-table').innerHTML = `<p class="hint" style="margin-top:8px">${S.entrants.length} total · ${pool().length} have not won yet</p>
+    $('entrant-table').innerHTML = `<p class="hint" style="margin-top:8px">${S.entrants.length} total · ${regularRound() > 1 ? `Round ${regularRound()} · ${pool().length} still to win this round` : `${pool().length} have not won yet`}</p>
       <div class="table-wrap"><table>
       <thead><tr><th>Name</th><th>Ministry</th><th>Status</th><th></th></tr></thead>
       <tbody>${list.map(e => `<tr>
@@ -987,8 +1026,9 @@
     const p = currentPrize();
     const candidates = pool(p);
     if (rolling || !p || prizeLeft(p) <= 0 || !candidates.length) return;
-    const n = Math.min(prizeLeft(p), candidates.length);
-    if (p.qty > 1) return drawBatch(p, candidates, n);
+    const roundBefore = regularRound();
+    const n = Math.min(prizeLeft(p), drawable(p).length);
+    if (p.qty > 1) return drawBatch(p, candidates, n, roundBefore);
 
     // Winner is chosen up front with the fair RNG; the rolling names are just for show.
     const winner = candidates[randInt(candidates.length)];
@@ -1038,12 +1078,14 @@
       startConfetti();
       renderCounts();
       renderStage();
+      announceRound(roundBefore, p);
     }
     requestAnimationFrame(frame);
   }
 
-  function drawBatch(p, candidates, n) {
-    const winners = pickMany(candidates, n); // chosen up front; the rolling is just for show
+  function drawBatch(p, candidates, n, roundBefore) {
+    const winners = fairPick(p, n); // chosen up front; the rolling is just for show
+    if (winners.length > candidates.length) candidates = drawable(p); // spills into the next round
     rolling = true;
     lastWinner = null; lastBatch = null;
     stopConfetti();
@@ -1079,6 +1121,7 @@
       grid.querySelectorAll('.wabsent').forEach(b => { b.hidden = false; });
       startConfetti();
       renderCounts(); renderStage();
+      announceRound(roundBefore, p);
     }
     requestAnimationFrame(frame);
   }
@@ -1088,10 +1131,13 @@
     const p = currentPrize();
     if (rolling || !lastBatch || !lastBatch[i] || !p) return;
     const old = lastBatch[i];
-    const candidates = pool(p).filter(e => e.id !== old.entrantId);
+    // Leave out this winner and the others already on screen for this prize
+    const onScreen = new Set(lastBatch.map(r => r.entrantId));
+    const candidates = drawable(p).filter(e => !onScreen.has(e.id));
     if (!candidates.length) { toast('No one else is left in the draw'); return; }
+    const roundBefore = regularRound();
     old.absent = true;
-    const e = candidates[randInt(candidates.length)];
+    const e = fairPick(p, 1, onScreen)[0] || candidates[randInt(candidates.length)];
     rolling = true;
     const card = $('winner-grid').querySelector(`[data-slot="${i}"]`);
     card.classList.add('rolling');
@@ -1115,6 +1161,7 @@
         card.classList.remove('rolling'); void card.offsetWidth; card.classList.add('fresh');
         $('winner-grid').querySelectorAll('.wabsent').forEach(b => { b.hidden = false; });
         renderCounts(); renderStage();
+        announceRound(roundBefore, p);
       }
     }
     requestAnimationFrame(frame);
