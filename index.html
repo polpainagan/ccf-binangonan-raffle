@@ -442,7 +442,7 @@
     </form>
     <details class="sync-addr">
       <summary>Add many numbered prizes at once</summary>
-      <p class="hint" style="margin-top:6px">Makes prizes named <b>#1 CHRISTMAS GIFT</b>, <b>#2 CHRISTMAS GIFT</b> … each with 1 winner. Your other prizes are not changed. Numbers that already exist are skipped.</p>
+      <p class="hint" style="margin-top:6px">Makes prizes named <b>CHRISTMAS GIFT #1</b>, <b>CHRISTMAS GIFT #2</b> … each with 1 winner. On the Draw screen they are drawn 20 at a time. Your other prizes are not changed. Numbers that already exist are skipped.</p>
       <form class="row" id="bulk-prize-form">
         <div class="field" style="flex: 3 1 220px">
           <label for="bp-name">Prize name</label>
@@ -838,6 +838,34 @@
     const r = regularRound();
     if (r > before) toast(`Everyone has won! All participants are back in the draw — Round ${r}`);
   }
+  // Numbered prizes with 1 winner each ("CHRISTMAS GIFT #1" … "CHRISTMAS GIFT #200") are drawn
+  // together: one press draws up to this many of them, one winner per prize.
+  const NUMBERED_PER_DRAW = 20;
+  function seriesOf(p) {
+    const m = p && !p.grand && p.qty === 1 && /^(.*\S)\s+#(\d+)$/.exec(p.name);
+    return m ? { base: up(m[1]), num: Number(m[2]) } : null;
+  }
+  // The prizes one press draws, starting at p: p plus the next numbered prizes of the same name
+  // that still need a winner (just [p] for any other prize).
+  function seriesRun(p) {
+    const s = seriesOf(p);
+    if (!s || prizeLeft(p) <= 0) return [p];
+    const run = [p];
+    for (let i = S.prizes.indexOf(p) + 1; i < S.prizes.length && run.length < NUMBERED_PER_DRAW; i++) {
+      const q = S.prizes[i], t = seriesOf(q);
+      if (!t || t.base !== s.base) break;
+      if (prizeLeft(q) > 0) run.push(q);
+    }
+    return run;
+  }
+  // "CHRISTMAS GIFT #1 – #20"
+  function runLabel(run) {
+    if (run.length < 2) return run[0] ? run[0].name : '';
+    const a = seriesOf(run[0]), b = seriesOf(run[run.length - 1]);
+    return `${a.base} #${a.num} – #${b.num}`;
+  }
+  let lastRun = null; // the numbered prizes drawn together in the last press (shown on stage)
+
   function currentPrize() {
     let p = S.prizes.find(p => p.id === S.currentPrizeId);
     if (!p) { p = S.prizes.find(p => prizeLeft(p) > 0) || S.prizes[0] || null; S.currentPrizeId = p ? p.id : null; }
@@ -879,7 +907,11 @@
   function renderStage() {
     $('stage-title').textContent = S.title;
     const p = currentPrize();
-    const left = p ? prizeLeft(p) : 0;
+    // Numbered prizes (CHRISTMAS GIFT #1…) are drawn up to NUMBERED_PER_DRAW at a time
+    const shownRun = p && lastRun && lastRun.includes(p) ? lastRun : null; // just drawn together
+    const run = p ? seriesRun(p) : [];
+    const multi = run.length > 1;
+    const left = p ? (multi ? run.length : prizeLeft(p)) : 0;
     const poolN = pool(p).length;
     const canN = drawable(p).length;
     const round = regularRound();
@@ -888,8 +920,10 @@
     // Big colored badge: MINOR PRIZE / MAJOR PRIZE / 1ST GRAND PRIZE
     $('cat-badge').hidden = !p;
     if (p) { $('cat-badge').textContent = categoryLabel(p); $('cat-badge').className = `cat-badge cat-g${group(p)}`; }
-    $('prize-name').textContent = p ? p.name : 'No prizes yet';
-    $('prize-left').textContent = p
+    $('prize-name').textContent = shownRun ? runLabel(shownRun) : multi ? runLabel(run) : p ? p.name : 'No prizes yet';
+    $('prize-left').textContent = shownRun && left === 0 ? `${shownRun.length} prizes drawn ✓ · 1 winner each`
+      : multi ? `${run.length} prizes · 1 winner each`
+      : p
       ? (left === 0 ? `All ${p.qty} drawn ✓`
         : p.qty === 1 ? '1 winner'
         : left === p.qty ? `${p.qty} winners` : `${p.qty} winners · ${left} left to draw`)
@@ -902,12 +936,12 @@
     $('next-prize').style.visibility = S.prizes.length > 1 ? '' : 'hidden';
 
     const prizeDone = !!p && left === 0 && !rolling;
-    const nextPrize = p ? S.prizes[idx + 1] : null;
+    const nextPrize = p ? nextPrizeAfter(p) : null;
     const canDraw = !!p && left > 0 && canN > 0 && !rolling;
     $('draw-btn').hidden = prizeDone;
     $('draw-btn').disabled = !canDraw;
     const drawN = p ? Math.min(left, canN) : 0;
-    $('draw-btn').textContent = p && p.qty > 1 && drawN > 1 ? `Draw ${drawN} winners`
+    $('draw-btn').textContent = p && (p.qty > 1 || multi) && drawN > 1 ? `Draw ${drawN} winners`
       : lastWinner && left > 0 ? 'Draw next' : 'Draw';
     $('nextprize-btn').hidden = !(prizeDone && nextPrize);
     // Several-winner prizes have a "Not here" button on each winner card instead
@@ -927,7 +961,7 @@
       lastBatch = null;
       $('winner-grid').hidden = true;
       $('reveal').className = 'reveal';
-      $('placeholder').textContent = p && p.qty > 1 && drawN > 1 ? `Press Draw to pick ${drawN} winners` : 'Press Draw to pick a winner';
+      $('placeholder').textContent = p && (p.qty > 1 || multi) && drawN > 1 ? `Press Draw to pick ${drawN} winners` : 'Press Draw to pick a winner';
       $('placeholder').hidden = false;
       $('winner-name').hidden = true;
       $('winner-ministry').hidden = true;
@@ -1032,9 +1066,10 @@
     name: fullName(e), ministry: e.ministry, at: Date.now(), absent: false,
   });
   // Cards for a prize with several winners
-  function gridHtml(n) {
+  // labels: optional text for each card's corner (e.g. "#1" for CHRISTMAS GIFT #1)
+  function gridHtml(n, labels) {
     return Array.from({ length: n }, (_, i) =>
-      `<div class="wcard" data-slot="${i}"><span class="wnum">${i + 1}</span><div class="wname"></div><div class="wmin"></div>` +
+      `<div class="wcard" data-slot="${i}"><span class="wnum">${labels ? esc(labels[i]) : i + 1}</span><div class="wname"></div><div class="wmin"></div>` +
       `<button class="wabsent" data-absent="${i}" hidden title="This winner is not here — draw someone else for this slot">Not here</button></div>`).join('');
   }
   function fillCard(i, e) {
@@ -1052,6 +1087,10 @@
     const roundBefore = regularRound();
     const n = Math.min(prizeLeft(p), drawable(p).length);
     if (p.qty > 1) return drawBatch(p, candidates, n, roundBefore);
+    // Numbered prizes (CHRISTMAS GIFT #1…): up to NUMBERED_PER_DRAW of them in one press, 1 winner each
+    const run = seriesRun(p);
+    if (run.length > 1) return drawBatch(p, candidates, Math.min(run.length, drawable(p).length), roundBefore, run);
+    lastRun = null;
 
     // Winner is chosen up front with the fair RNG; the rolling names are just for show.
     const winner = candidates[randInt(candidates.length)];
@@ -1106,8 +1145,11 @@
     requestAnimationFrame(frame);
   }
 
-  function drawBatch(p, candidates, n, roundBefore) {
+  // run (optional): numbered prizes drawn together — winner i gets run[i]
+  function drawBatch(p, candidates, n, roundBefore, run) {
     const winners = fairPick(p, n); // chosen up front; the rolling is just for show
+    run = run ? run.slice(0, winners.length) : null;
+    lastRun = run;
     if (winners.length > candidates.length) candidates = drawable(p); // spills into the next round
     rolling = true;
     lastWinner = null; lastBatch = null;
@@ -1115,7 +1157,7 @@
     const box = $('reveal'), grid = $('winner-grid');
     box.className = 'reveal rolling';
     $('placeholder').hidden = true; $('winner-name').hidden = true; $('winner-ministry').hidden = true;
-    grid.innerHTML = gridHtml(n);
+    grid.innerHTML = gridHtml(n, run && run.map(q => '#' + seriesOf(q).num));
     grid.className = `winner-grid${n > 6 ? ' many' : ''}${n > 12 ? ' lots' : ''}`;
     grid.hidden = false;
     renderStage();
@@ -1133,7 +1175,7 @@
       } else finish();
     }
     function finish() {
-      const recs = winners.map(e => makeRec(p, e));
+      const recs = winners.map((e, i) => makeRec(run ? run[i] : p, e));
       S.winners.push(...recs);
       save();
       lastBatch = recs; lastWinner = recs[recs.length - 1];
@@ -1154,6 +1196,7 @@
     const p = currentPrize();
     if (rolling || !lastBatch || !lastBatch[i] || !p) return;
     const old = lastBatch[i];
+    const slotPrize = S.prizes.find(x => x.id === old.prizeId) || p; // e.g. CHRISTMAS GIFT #7
     // Leave out this winner and the others already on screen for this prize
     const onScreen = new Set(lastBatch.map(r => r.entrantId));
     const candidates = drawable(p).filter(e => !onScreen.has(e.id));
@@ -1175,7 +1218,7 @@
         if (now - lastSwap > 60 + 380 * t * t * t) { fillCard(i, candidates[randInt(candidates.length)]); lastSwap = now; }
         requestAnimationFrame(frame);
       } else {
-        const rec = makeRec(p, e);
+        const rec = makeRec(slotPrize, e);
         S.winners.push(rec);
         save();
         lastBatch[i] = rec; lastWinner = rec;
@@ -1235,7 +1278,22 @@
     const i = S.prizes.indexOf(p) + delta;
     if (i < 0 || i >= S.prizes.length) return;
     S.currentPrizeId = S.prizes[i].id;
-    lastWinner = null; stopConfetti();
+    lastWinner = null; lastRun = null; stopConfetti();
+    save(); renderStage();
+  }
+  // "Next prize": the first prize after this one (or after the numbered prizes just drawn
+  // together) that still needs winners; otherwise simply the next one in the list.
+  function nextPrizeAfter(p) {
+    let i = S.prizes.indexOf(p);
+    if (lastRun && lastRun.includes(p)) i = Math.max(i, ...lastRun.map(x => S.prizes.indexOf(x)));
+    return S.prizes.slice(i + 1).find(x => prizeLeft(x) > 0) || S.prizes[i + 1] || null;
+  }
+  function goNextPrize() {
+    if (rolling) return;
+    const n = nextPrizeAfter(currentPrize());
+    if (!n) return;
+    S.currentPrizeId = n.id;
+    lastWinner = null; lastRun = null; stopConfetti();
     save(); renderStage();
   }
 
@@ -1243,7 +1301,7 @@
   $('redraw-btn').addEventListener('click', markAbsentAndRedraw);
   $('prev-prize').addEventListener('click', () => movePrize(-1));
   $('next-prize').addEventListener('click', () => movePrize(1));
-  $('nextprize-btn').addEventListener('click', () => movePrize(1));
+  $('nextprize-btn').addEventListener('click', goNextPrize);
   $('fs-btn').addEventListener('click', toggleFullscreen);
 
   function toggleFullscreen() {
@@ -1261,7 +1319,7 @@
     if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
     if (ev.code === 'Space' || ev.code === 'Enter') {
       ev.preventDefault();
-      if (!$('nextprize-btn').hidden) movePrize(1); else draw();
+      if (!$('nextprize-btn').hidden) goNextPrize(); else draw();
     }
     else if (ev.code === 'ArrowRight') movePrize(1);
     else if (ev.code === 'ArrowLeft') movePrize(-1);
@@ -1309,18 +1367,18 @@
     $('p-name').value = ''; $('p-qty').value = 1; $('p-name').focus(); // keep the category for the next prize
     renderAll();
   });
-  // Many numbered prizes at once: "#1 CHRISTMAS GIFT" … "#200 CHRISTMAS GIFT", 1 winner each.
+  // Many numbered prizes at once: "CHRISTMAS GIFT #1" … "CHRISTMAS GIFT #200", 1 winner each.
   // Added at the end of their category; existing prizes are left as they are.
   $('bulk-prize-form').addEventListener('submit', (ev) => {
     ev.preventDefault();
-    const base = cap($('bp-name').value).replace(/^#\s*\d+\s*/, '');
+    const base = cap($('bp-name').value).replace(/^#\s*\d+\s*/, '').replace(/\s*#\s*\d*$/, '');
     const from = parseInt($('bp-from').value, 10), to = parseInt($('bp-to').value, 10);
     if (!base || !(from >= 1) || !(to >= from)) { toast('Check the name and the numbers'); return; }
     if (to - from + 1 > 1000) { toast('Up to 1,000 prizes at a time'); return; }
     const cat = $('bp-cat').value === 'major' ? 'major' : 'minor';
     const have = new Set(S.prizes.map(p => up(p.name)));
     const names = [];
-    for (let n = from; n <= to; n++) { const nm = up(`#${n} ${base}`); if (!have.has(nm)) names.push(nm); }
+    for (let n = from; n <= to; n++) { const nm = up(`${base} #${n}`); if (!have.has(nm)) names.push(nm); }
     if (!names.length) { toast('Those prizes are already in the list'); return; }
     const label = cat === 'major' ? 'Major' : 'Minor';
     if (!confirm(`Add ${names.length} ${label} prize${names.length === 1 ? '' : 's'} (${names[0]} … ${names[names.length - 1]}), 1 winner each?`)) return;
