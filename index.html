@@ -440,6 +440,29 @@
       </div>
       <button class="btn" type="submit">Add prize</button>
     </form>
+    <details class="sync-addr">
+      <summary>Add many numbered prizes at once</summary>
+      <p class="hint" style="margin-top:6px">Makes prizes named <b>#1 CHRISTMAS GIFT</b>, <b>#2 CHRISTMAS GIFT</b> … each with 1 winner. Your other prizes are not changed. Numbers that already exist are skipped.</p>
+      <form class="row" id="bulk-prize-form">
+        <div class="field" style="flex: 3 1 220px">
+          <label for="bp-name">Prize name</label>
+          <input type="text" id="bp-name" placeholder="e.g. Christmas gift" required />
+        </div>
+        <div class="field" style="flex: 0 1 100px">
+          <label for="bp-from">From #</label>
+          <input type="number" id="bp-from" min="1" value="1" required />
+        </div>
+        <div class="field" style="flex: 0 1 100px">
+          <label for="bp-to">To #</label>
+          <input type="number" id="bp-to" min="1" placeholder="e.g. 200" required />
+        </div>
+        <div class="field" style="flex: 0 1 160px">
+          <label for="bp-cat">Category</label>
+          <select id="bp-cat"><option value="minor" selected>Minor prize</option><option value="major">Major prize</option></select>
+        </div>
+        <button class="btn" type="submit">Add prizes</button>
+      </form>
+    </details>
   </div>
   <div class="card">
     <h2>Prize list</h2>
@@ -1284,6 +1307,27 @@
     setCategory({ id: uid(), name, qty, grand: false }, $('p-grand').value || 'minor');
     save();
     $('p-name').value = ''; $('p-qty').value = 1; $('p-name').focus(); // keep the category for the next prize
+    renderAll();
+  });
+  // Many numbered prizes at once: "#1 CHRISTMAS GIFT" … "#200 CHRISTMAS GIFT", 1 winner each.
+  // Added at the end of their category; existing prizes are left as they are.
+  $('bulk-prize-form').addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    const base = cap($('bp-name').value).replace(/^#\s*\d+\s*/, '');
+    const from = parseInt($('bp-from').value, 10), to = parseInt($('bp-to').value, 10);
+    if (!base || !(from >= 1) || !(to >= from)) { toast('Check the name and the numbers'); return; }
+    if (to - from + 1 > 1000) { toast('Up to 1,000 prizes at a time'); return; }
+    const cat = $('bp-cat').value === 'major' ? 'major' : 'minor';
+    const have = new Set(S.prizes.map(p => up(p.name)));
+    const names = [];
+    for (let n = from; n <= to; n++) { const nm = up(`#${n} ${base}`); if (!have.has(nm)) names.push(nm); }
+    if (!names.length) { toast('Those prizes are already in the list'); return; }
+    const label = cat === 'major' ? 'Major' : 'Minor';
+    if (!confirm(`Add ${names.length} ${label} prize${names.length === 1 ? '' : 's'} (${names[0]} … ${names[names.length - 1]}), 1 winner each?`)) return;
+    names.forEach(name => setCategory({ id: uid(), name, qty: 1, grand: false }, cat));
+    save();
+    $('bp-name').value = ''; $('bp-to').value = '';
+    toast(`Added ${names.length} prizes`);
     renderAll();
   });
   $('p-grand').addEventListener('change', (ev) => { ev.target.className = categoryClass(ev.target.value).trim(); });
